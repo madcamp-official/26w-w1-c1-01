@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>용어블록 — 보이는 모습으로 찾는 AI 프롬프트 사전</title>
+<meta name="description" content="원하는 모습을 말로 검색하고 UI, 디자인, 모션, 프로그래밍, 게임 디자인 예시 72개를 직접 체험해 AI 프롬프트를 만드세요.">
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="game.css">
+<script src="game.js" defer></script>
+<link rel="stylesheet" href="discover.css">
+<script src="examples.js" defer></script>
+<script src="discover.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<a class="brand" href="#find"><img src="mark.svg" width="42" height="42" alt="">용어블록</a>
+<nav aria-label="분야"></nav>
+<div class="tools">
+<button id="search" aria-label="용어 검색"><i data-icon="search"></i></button>
+<button id="saved" aria-label="북마크"><i data-icon="bookmark"></i><span>북마크</span></button>
+<button id="mine" aria-label="내 프롬프트"><i data-icon="document"></i>내 프롬프트 <b id="pickedCount">0</b></button>
+</div>
+</div></header>
+<main class="wrap">
+<div class="hero">
+<div><h1></h1><p id="intro"></p>
+<div class="lookbar"><i data-icon="search"></i><input id="look" type="text" aria-label="모습이나 용어 검색" maxlength="120" autocomplete="off" placeholder="예) 누르면 물결이 퍼지는 버튼"><button id="clearLook" aria-label="검색 지우기" data-icon="close" hidden></button><kbd>/</kbd></div></div>
+<img src="play.svg" alt="" width="418" height="183">
+</div>
+<div class="discoverline"><div id="ideas"></div><span id="total" aria-live="polite"></span></div>
+<div class="toolbar">
+<div id="filters" role="group" aria-label="종류별로 보기"></div>
+<div id="progress" aria-live="polite"></div>
+</div>
+<section class="grid" aria-label="용어 체험"></section>
+<button id="more" hidden>더 보기</button>
+<footer><span>용어블록</span><button id="reset">체험 기록 초기화</button></footer>
+</main>
+<dialog id="writer" aria-labelledby="writerTitle"></dialog>
+<dialog id="popup"></dialog>
+<div id="notice" role="status"></div>
+</body>
+</html>

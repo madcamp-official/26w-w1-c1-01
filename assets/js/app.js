@@ -33,58 +33,16 @@ const pages={
 };
 const categories=Object.keys(pages).filter(key=>key!=='saved');
 pages.find=['둘러보기','원하는 모습을 검색하고 AI에게 건넬 프롬프트를 만들어 보세요.',[]];
-const terms=[];
-function addTerms(page,rows){
- rows.forEach(([id,ko,en,group,desc,extra=''],n)=>{
-  const color=['mint','lilac','butter','sky','pink','peach','butter','mint','lilac','peach','sky','pink'][n];
-  terms.push({page,id,ko,en,group,desc,color,extra});
- });
-}
-addTerms('ui',[
- ['button','버튼','Button',0,'누르면 저장이나 전송 같은 동작을 한 번 실행해요.','클릭'],
- ['toggle','토글','Toggle',0,'누를 때마다 설정을 켜거나 꺼요.','스위치 switch'],
- ['slider','슬라이더','Slider',0,'손잡이를 움직여 밝기나 음량 같은 값을 조절해요.','범위'],
- ['checkbox','체크박스','Checkbox',0,'여러 항목을 각각 선택하거나 해제할 수 있어요.','체크 박스'],
- ['radio','라디오 버튼','Radio Button',0,'여러 항목 중 하나만 선택할 수 있어요.'],
- ['dropdown','드롭다운','Dropdown',0,'누르면 펼쳐지는 목록에서 항목을 골라요.','드랍다운 셀렉트 select'],
- ['text','입력란','Text Field',0,'이름이나 검색어처럼 짧은 글을 직접 입력하는 칸이에요.','텍스트 필드 인풋 input'],
- ['tip','툴팁','Tooltip',1,'아이콘에 마우스를 올리거나 터치하면 짧은 설명이 나타나요.','도움말'],
- ['progress','진행 표시줄','Progress Bar',1,'다운로드 같은 작업이 얼마나 끝났는지 막대 길이로 보여 줘요.','프로그레스 바 진행률'],
- ['tabs','탭','Tabs',2,'한 화면에서 항목을 바꿔 가며 내용을 볼 수 있어요.'],
- ['accordion','아코디언','Accordion',2,'제목을 누르면 아래에 숨겨진 내용이 펼쳐지거나 접혀요.','접기'],
- ['modal','모달','Modal',1,'현재 화면 위에 뜨는 창이에요. 창을 닫아야 원래 화면을 쓸 수 있어요.','팝업 대화 상자']
-]);
-addTerms('design',[
- ['hue','색상','Hue',0,'빨강, 노랑, 파랑처럼 색을 구별하는 특성이에요.','색상환'],
- ['weight','글자 굵기','Font Weight',1,'글자를 이루는 획의 두께예요. 굵어지면 더 눈에 띄어요.','폰트 서체 볼드'],
- ['radius','모서리 반경','Border Radius',2,'값이 커질수록 뾰족한 모서리가 둥글게 변해요.','라운드 둥글기'],
- ['opacity','불투명도','Opacity',0,'뒤에 있는 것이 얼마나 가려지는지 나타내요. 0%면 완전히 투명해요.','투명도'],
- ['tracking','자간','Letter Spacing',1,'글자와 글자 사이의 간격이에요.','글자 간격'],
- ['align','정렬','Alignment',2,'글이나 요소를 왼쪽, 가운데, 오른쪽 같은 기준에 맞춰 놓아요.'],
- ['saturation','채도','Saturation',0,'색이 얼마나 선명한지 나타내요. 채도가 낮아지면 회색에 가까워져요.'],
- ['leading','행간','Line Spacing',1,'한 줄과 다음 줄 사이의 간격이에요.','줄 간격'],
- ['shadow','그림자','Shadow',2,'물체 뒤에 어두운 모양을 더해 떠 있는 것처럼 보여 줘요.','섀도우']
-]);
-addTerms('code',[
- ['variable','변수','Variable',0,'값에 붙인 이름이에요. 여기서는 ‘점수’라는 이름에 저장된 숫자를 바꿔 보세요.','score'],
- ['condition','조건문','If Statement',1,'조건이 맞는지에 따라 실행할 동작을 골라요.','분기 if else'],
- ['loop','반복문','Loop',1,'같은 동작을 정해진 횟수만큼 또는 조건이 맞는 동안 반복해요.','for while'],
- ['array','배열','Array',0,'여러 값을 순서대로 묶어요. 여기서는 첫 번째 값의 번호가 0이에요.','인덱스 index'],
- ['function','함수','Function',1,'자주 쓰는 동작을 묶어 두고 필요할 때 불러서 써요.','호출'],
- ['math','산술 연산자','Arithmetic Operator',2,'더하기나 곱하기처럼 어떤 계산을 할지 알려 주는 기호예요.','계산'],
- ['string','문자열','String',0,'글자를 순서대로 이은 값이에요. 따옴표 안의 숫자도 글자로 다뤄요.','텍스트'],
- ['compare','비교 연산자','Comparison Operator',2,'두 값을 비교해 결과를 참 또는 거짓으로 알려 줘요.','비교'],
- ['boolean','논리값','Boolean',0,'참과 거짓 중 하나만 담을 수 있는 값이에요.','불리언 true false']
-]);
-addTerms('game',[
- ['normal','노멀 매핑','Normal Mapping',0,'평평한 벽의 각 지점에 빛을 받는 방향을 따로 기록해요. 조명을 돌려 보면 벽의 모양은 그대로인데 무늬가 튀어나온 듯 보여요.','법선 맵 노멀맵 텍스처 normal map 조명'],
- ['noise','절차적 노이즈 생성','Procedural Noise',1,'이웃한 지점끼리 비슷한 값을 갖는 무늬를 계산해요. 이 값을 섬의 높이에 더하면 매끈한 해안선에 곶과 만이 생겨요.','지형 섬 지도 랜덤 생성 시드 value noise procedural generation'],
- ['toon','셀 셰이딩','Cel Shading',0,'부드럽게 변하는 명암을 몇 단계로 나눠 칠해요. 단계가 적을수록 만화처럼 밝은 곳과 어두운 곳의 경계가 선명해져요.','툰 셰이딩 셀 쉐이딩 toon shading'],
- ['bloom','블룸','Bloom',2,'화면에서 밝은 부분만 골라 주변으로 번지게 해요. 네온 간판과 창문 주변에 퍼지는 빛을 살펴보세요.','후처리 빛 번짐 발광 glow'],
- ['scatter','절차적 배치','Procedural Placement',1,'정해진 규칙으로 물체를 놓을 자리를 계산해요. 같은 수의 나무를 간격에 변화를 주어 배치하면 줄지어 선 숲이 자연스럽게 흩어져요.','숲 나무 분산 배치 scatter'],
- ['fog','거리 안개','Distance Fog',2,'멀리 있는 물체일수록 안개 색을 더 많이 섞어요. 멀리 있는 산과 가까운 나무 사이의 거리가 어떻게 느껴지는지 비교해 보세요.','대기 원근법 깊이 포그 공기원근법']
-]);
-prepareTerms();
+const cardColors=['mint','lilac','butter','sky','pink','peach','butter','mint','lilac','peach','sky','pink'];
+const terms=termGroups.flatMap(({page,visual=false,items})=>
+ items.map((item,index)=>{
+  const color=cardColors[index%cardColors.length];
+  // 기존 검색 순위를 유지하도록 시각 예시에서는 검색 표현을 별칭으로도 사용합니다.
+  const extra=item.extra??(visual?item.cue:'');
+  const keywords=[item.ko,item.en,extra,item.cue,item.desc].join(' ');
+  return {...item,page,visual,color,extra,keywords};
+ })
+);
 const savedKey='termblock-v1';
 function readState(){
  try{return JSON.parse(localStorage.getItem(savedKey))||{}}catch{return {}}
@@ -160,7 +118,7 @@ function render(){
  });
  $('h1').innerHTML=page==='find'?'이런 건 <strong>뭐라고</strong> 부르지?':page==='saved'?'내 <strong>북마크</strong>':`${title} 용어 <strong>놀이터</strong>`;
  $('#intro').textContent=description;
- $('.hero img').src=page==='game'?'play-game.svg':'play.svg';
+ $('.hero img').src=page==='game'?'assets/images/play-game.svg':'assets/images/play.svg';
  document.title=title+' · 용어블록';
  $('#filters').innerHTML=['전체',...groups].map((s,i)=>`<button class="${filter===i-1?'active':''}" aria-pressed="${filter===i-1}">${s}</button>`).join('');
  $$('#filters button').forEach((b,i)=>b.onclick=()=>{

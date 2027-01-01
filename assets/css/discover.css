@@ -102,20 +102,27 @@ nav button{font-size:1rem;gap:6px}
 .flip-box[aria-pressed=true]{transform:rotateY(180deg)}
 .sample-motion{display:grid;place-items:center;background:white;border:2px solid;min-width:82px;height:42px;border-radius:12px;font-weight:bold}
 .sample-motion.bounce,.sample-motion.pulse{border-radius:50%;min-width:57px;height:57px;background:var(--accent)}
-.spin{border-radius:50%;min-width:40px;height:40px;border:6px solid;border-top-color:transparent;background:none}
-.playing.spin{animation:spin 1s linear 2}
+.spin-status{display:grid;place-items:center;grid-template-rows:40px 20px;gap:4px;font-size:.9rem}
+.spin{visibility:hidden;display:grid;place-items:center;border-radius:50%;width:40px;height:40px}
+.spin.playing{visibility:visible;border:6px solid;border-top-color:transparent}
+.spin.finished{visibility:visible;border:2px solid;background:var(--green)}
+.spin:not(.finished) svg{display:none}
+.spin.finished path{stroke-width:2.8;stroke-dasharray:24;animation:draw-check .25s ease-out}
 .playing.shake{animation:shake .35s}
 .playing.fade{animation:fade .8s}
 .playing.bounce{animation:bounce .8s}
 .playing.pulse{animation:pulse 1s 2}
 .playing.slide{animation:slide .4s ease-out}
-@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes draw-check{from{stroke-dashoffset:24}}
 @keyframes shake{10%,40%,70%{transform:translateX(-6px)}25%,55%,85%{transform:translateX(6px)}}
 @keyframes fade{from{opacity:0}}
 @keyframes bounce{20%{transform:translateY(-35px)}40%,75%{transform:none}60%{transform:translateY(-18px)}85%{transform:translateY(-7px)}}
 @keyframes pulse{50%{transform:scale(1.25)}}
 @keyframes slide{from{transform:translateX(32rem)}}
-.pop-message:not(:empty){position:absolute;bottom:9px;background:#fff;border:1px solid;border-radius:12px;padding:6px 14px}
+.visual-toast .play,.visual-spin .play{transform:none;box-shadow:2px 3px var(--ink);transition:background-color .12s}
+.visual-toast .play:active,.visual-spin .play:active{background:var(--tint)}
+.pop-message{position:absolute;bottom:9px;inset-inline:0;margin-inline:auto;width:max-content;pointer-events:none}
+.pop-message:not(:empty){background:#fff;border:1px solid;border-radius:12px;padding:6px 14px}
 .mini-overlay{position:absolute;inset:0;background:#18181850;display:flex;z-index:2;touch-action:none}
 .mini-overlay>div{background:white;border:var(--line);display:flex;gap:12px;padding:20px;align-items:center;justify-content:space-between}
 .panel-sheet,.panel-fab{align-self:end;min-height:58%;width:100%;border-radius:16px 16px 0 0;animation:up .25s}

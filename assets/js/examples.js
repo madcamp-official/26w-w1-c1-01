@@ -45,14 +45,37 @@ function visualDemo(box,t,complete){
   }
   r.oninput=()=>{paint();complete()};paint();return;
  }
- const motions={bounce:'통통',shake:'입력 오류',fade:'나타나기',slide:'들어오기',pulse:'두근',spin:'불러오기'};
+ const motions={bounce:'통통',shake:'입력 오류',fade:'나타나기',slide:'들어오기',pulse:'두근'};
  if(motions[id]){
-  set(`<span class="sample-motion ${id}">${id==='spin'?'':motions[id]}</span>${push('재생')}`);
+  set(`<span class="sample-motion ${id}">${motions[id]}</span>${push('재생')}`);
   q('button').onclick=()=>{
    const el=q('.sample-motion');el.classList.remove('playing');void el.offsetWidth;el.classList.add('playing');complete();
   };return;
  }
  switch(id){
+ case 'spin':{
+  set(`<div class="spin-status" role="status"><span class="spin">${icon('check',26)}</span><b></b></div>${push('재생')}`);
+  const circle=q('.spin'),label=q('.spin-status b');
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  let rotation;
+  q('button').onclick=async()=>{
+   if(rotation?.playState==='running'){
+    rotation.currentTime=0;
+    return;
+   }
+   label.textContent='';
+   circle.className='spin playing';
+   if(!reducedMotion.matches){
+    rotation=circle.animate({transform:['rotate(0deg)','rotate(360deg)']},{duration:1000,iterations:2});
+    await rotation.finished;
+   }
+   if(!circle.isConnected)return;
+   circle.classList.replace('playing','finished');
+   label.textContent='완료';
+   complete();
+  };
+  return;
+ }
  case 'press':show(`<button class="big-press">꾹 눌러 보세요<svg aria-hidden="true" width="31" height="31" viewBox="0 0 32 32"><path d="M5 12 8 3m6 14 9-10m-3 18 10-3" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>`);
  q('button').onclick=()=>{const b=q('button');b.classList.add('pressed');setTimeout(()=>b.classList.remove('pressed'),210);complete()};return;
  case 'hover':show(push('마우스를 올려 보세요','hover-card'));q('button').onpointerenter=complete;break;
@@ -84,14 +107,34 @@ function visualDemo(box,t,complete){
   go(0);return;
  }
  case 'toast':{
-  show(push('저장하기')+'<span class="pop-message" role="status"></span>');
-  let timer;q('button').onclick=()=>{clearTimeout(timer);q('span').textContent='저장했어요';timer=setTimeout(()=>q('span').textContent='',2000);complete()};return;
+  show(push('저장하기'));
+  const message=document.createElement('span');
+  message.className='pop-message';
+  message.setAttribute('role','status');
+  box.after(message);
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  let fade,timer;
+  q('button').onclick=()=>{
+   clearTimeout(timer);
+   fade?.cancel();
+   message.textContent='저장했어요';
+   const delay=300,duration=reducedMotion.matches?0:500;
+   fade=message.animate({opacity:[1,0]},{delay,duration,easing:'ease-in-out',fill:'forwards'});
+   timer=setTimeout(()=>{message.textContent=''},delay+duration);
+   complete();
+  };
+  return;
  }
  case 'drawer':case 'sheet':case 'fab':{
   show((id==='fab'?'<div class="mock-lines"></div><button class="floating" aria-label="글쓰기">+</button>':push(id==='sheet'?'공유하기':'메뉴 열기'))+`<div class="mini-overlay" hidden><div class="panel-${id}"><b>${id==='drawer'?'홈　설정':id==='sheet'?'링크 공유　메일 전송':'새 글 작성'}</b><button aria-label="닫기">${icon('close',18)}</button></div></div>`);
-  const layer=q('.mini-overlay'),open=q('button');const close=()=>{layer.hidden=true;open.focus({preventScroll:true})};
-  open.onclick=()=>{layer.hidden=false;q('.mini-overlay button').focus({preventScroll:true});complete()};
-  layer.onclick=close;layer.onkeydown=e=>{if(e.key==='Escape')close()};let y;
+  const layer=q('.mini-overlay'),open=q('button'),closeButton=q('.mini-overlay button');
+  const close=()=>{layer.hidden=true;open.focus({preventScroll:true})};
+  open.onclick=()=>{layer.hidden=false;closeButton.focus({preventScroll:true});complete()};
+  closeButton.onclick=close;
+  layer.tabIndex=-1;
+  layer.onclick=e=>{if(e.target===layer)close()};
+  layer.onkeydown=e=>{if(e.key==='Escape')close()};
+  let y;
   layer.onpointerdown=e=>y=e.clientY;layer.onpointerup=e=>{if(e.clientY-y>20)close()};return;
  }
  case 'skeleton':show(`<button class="skeleton-box" aria-label="로딩 전후 전환"><i></i><span><b>용어블록</b><br>불러오기 완료</span></button>`);break;

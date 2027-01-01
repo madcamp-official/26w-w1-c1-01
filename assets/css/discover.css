@@ -3,8 +3,10 @@ nav{gap:clamp(14px,1.7vw,26px)}
 nav button{font-size:1rem;gap:6px}
 #search{background:none;border:none;width:32px;padding:0;justify-content:center;color:inherit}
 .tools{gap:16px;white-space:nowrap}
-#mine,#more{background:var(--green);border:var(--line);box-shadow:1.5px 2px;border-radius:12px;padding:9px 14px;font-size:.95rem}
-#mine:active,#more:active{transform:translate(1px,2px);box-shadow:none}
+#mine,#more,#login{background:var(--green);border:var(--line);box-shadow:1.5px 2px;border-radius:12px;padding:9px 14px;font-size:.95rem}
+#login{background:white}
+#login:hover{background:#f1f2ed}
+#mine:active,#more:active,#login:active{transform:translate(1px,2px);box-shadow:none}
 #mine b{font-size:.9rem;border-left:1px solid;padding-left:10px;font-variant-numeric:tabular-nums}
 #more{margin:28px auto 0;display:flex;padding:10px 34px}
 .finding .hero{padding:42px 0 23px}
@@ -161,7 +163,7 @@ nav button{font-size:1rem;gap:6px}
 .chips button[aria-pressed=true]{background:var(--accent)}
 .chips button[aria-pressed=true]:before{content:"✓"}
 @media(max-width:1150px){
- .bar{gap:18px}nav{gap:11px}nav button{font-size:.94rem;gap:4px}#saved span{display:none}.tools{gap:10px}#mine{padding:8px 10px}
+ .bar{gap:18px}nav{gap:11px}nav button{font-size:.94rem;gap:4px}#saved span{display:none}.tools{gap:10px}#mine,#login{padding:8px 10px}
  nav svg{width:17px}
 }
 @media(max-width:1000px){
@@ -189,11 +191,11 @@ nav button{font-size:1rem;gap:6px}
 }
 @media(max-width:460px){
  .tools{gap:7px}.brand{font-size:1.15rem;gap:2px}.brand img{width:32px;height:32px}
- #mine{font-size:.84rem;padding:7px 9px;gap:5px}#mine b{padding-left:6px}
+ #mine,#login{font-size:.84rem;line-height:1.4rem;padding:7px 9px;gap:5px}#mine b{padding-left:6px}
  nav{gap:8px;scrollbar-width:none}nav button{font-size:.83rem}
  #writer{padding:18px}#writer .confirm button{font-size:.9rem;padding:8px 10px}
 }
-@media(max-width:370px){.bar{width:96%}#mine{padding:6px}.tools{gap:3px}.brand{font-size:1rem}}
+@media(max-width:370px){.bar{width:96%}#mine,#login{padding:6px}#search{width:24px}.tools{gap:3px}.brand{font-size:1rem}}
 @media(prefers-reduced-motion:reduce){.visual *{animation-duration:1ms!important;animation-iteration-count:1!important}}
 article h2{flex-wrap:wrap;row-gap:0}
 @media(min-width:661px) and (max-width:1050px){

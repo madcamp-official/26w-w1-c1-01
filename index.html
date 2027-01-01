@@ -8,12 +8,12 @@
 <link rel="icon" href="assets/images/mark.svg">
 <link rel="stylesheet" href="assets/css/style.css">
 <link rel="stylesheet" href="assets/css/game.css">
-<link rel="stylesheet" href="assets/css/discover.css?v=7">
-<script src="assets/js/api.js" defer></script>
+<link rel="stylesheet" href="assets/css/discover.css?v=9">
+<script src="assets/js/api.js?v=2" defer></script>
 <script src="assets/js/game.js" defer></script>
 <script src="assets/js/examples.js?v=5" defer></script>
-<script src="assets/js/discover.js?v=4" defer></script>
-<script src="assets/js/app.js?v=2" defer></script>
+<script src="assets/js/discover.js?v=6" defer></script>
+<script src="assets/js/app.js?v=3" defer></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -30,6 +30,13 @@
 </button>
 </div>
 </div></header>
+<section id="termPicker" aria-label="저장한 프롬프트에 용어 추가" hidden>
+  <div class="wrap">
+    <div class="picker-info"><strong></strong><span role="status"></span></div>
+    <button class="cancel-terms">취소</button>
+    <button class="apply-terms">편집으로 돌아가기</button>
+  </div>
+</section>
 <main class="wrap">
 <div id="syncError" role="alert" hidden><span></span><button>다시 불러오기</button></div>
 <div class="hero">

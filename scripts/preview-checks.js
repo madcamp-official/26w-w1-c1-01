@@ -10,7 +10,9 @@ async function checkPage(width) {
   document.body.append(frame);
   await loaded;
   const page = frame.contentDocument;
+  const app = frame.contentWindow;
   const find = selector => page.querySelector(selector);
+  const warnsOnLeave = () => !app.dispatchEvent(new app.Event('beforeunload',{cancelable:true}));
   const check = (condition, label) => {
     if (!condition) throw new Error(width + 'px ' + label);
   };
@@ -61,6 +63,8 @@ async function checkPage(width) {
     find('#promptName').dispatchEvent(new Event('input'));
     find('#draft').value = '직접 작성한 문장';
     find('#draft').dispatchEvent(new Event('input'));
+    check(warnsOnLeave() && !find('.draft-warning').hidden, '새로고침 전 초안 소실 안내');
+    check(!app.localStorage.getItem('tb-picks') && !app.sessionStorage.getItem('pending-prompt'), '비로그인 초안 자동 저장 방지');
     check(!find('#writer .close-writer') && find('#writer .confirm > .clear-draft:first-child'), '작성 중 하단 버튼 배치');
     find('#writer .writer-top button').click();
     check(!find('#writer').open && find('#pickedCount').textContent === '2', '닫을 때 목록 유지');
@@ -73,7 +77,7 @@ async function checkPage(width) {
     find('#popup .confirm button:last-child').click();
     check(find('#pickedCount').textContent === '0' && find('#writer .browse') && !find('#draft')
       && find('#term-button .pick').getAttribute('aria-pressed') === 'false'
-      && frame.contentWindow.localStorage.getItem('tb-picks') === '[]', '작성 중인 목록 전체 지우기');
+      && !warnsOnLeave(), '작성 중인 목록 전체 지우기');
     check(!find('#writer .close-writer') && !find('#writer .clear-draft'), '빈 작성 목록 하단 버튼');
     find('#writer .writer-top button').click();
     find('#term-button .pick').click();
@@ -139,19 +143,25 @@ async function checkPage(width) {
     }
 
     // Exercise the account UI in this isolated iframe without contacting a real account.
-    const app = frame.contentWindow;
     const items = [{termId:'button', promptText:'로그인 버튼'}, {termId:'glass', promptText:'유리 배경'}];
     const entries = Array.from({length:40}, (_,i) => ({id:i+1,title:'프롬프트 '+(i+1)}));
     const requests = [];
     app.api = async (path, method, body) => {
+      check(path !== '/prompt-items', '초안 API 호출 금지');
       if (method) requests.push({path, method, body});
       if (path === '/prompts') return entries;
       if (path === '/prompts/40') return {...entries[39],content:'저장한 문장',items};
-      return {'/users/me':{name:'테스트'}, '/bookmarks':[], '/progress':[], '/prompt-items':{items}}[path];
+      return {'/users/me':{name:'테스트'}, '/bookmarks':[], '/progress':[]}[path];
     };
+    app.sessionStorage.setItem('pending-prompt',JSON.stringify({title:'로그인',content:'직접 작성한 문장',items}));
     await app.loadAccount();
+    app.resumePrompt();
+    check(find('#writer').open && find('#promptName').value === '로그인' && find('#draft').value === '직접 작성한 문장'
+      && find('#pickedCount').textContent === '2' && !app.sessionStorage.getItem('pending-prompt'), '로그인 후 초안 복원과 임시 데이터 삭제');
+    find('#writer .writer-top button').click();
     find('#mine').click();
-    check(find('#writer .save-prompt').textContent === '저장', '작성 중 저장 버튼');
+    check(find('#writer .save-prompt').textContent === '저장' && find('#draft').value === '직접 작성한 문장'
+      && warnsOnLeave(), '로그인 후 작성창 다시 열기');
     const actionStyle = button => {
       const style = app.getComputedStyle(button);
       return [button.offsetLeft,style.color,style.border,style.borderRadius,style.padding,style.boxShadow].join('|');
@@ -162,8 +172,7 @@ async function checkPage(width) {
     clear.click();
     find('#popup .confirm button:last-child').click();
     await Promise.resolve();
-    check(requests.length === 1 && requests[0].method === 'PUT' && requests[0].path === '/prompt-items'
-      && requests[0].body.items.length === 0, '계정의 작성 목록만 비우기');
+    check(!requests.length && !warnsOnLeave(), '로그인 후에도 작성 목록만 비우기');
     await app.showLibrary();
     const list = find('#writer .prompt-list');
     const footer = find('#writer .close-writer');
@@ -178,8 +187,79 @@ async function checkPage(width) {
       && find('#draft').value === '저장한 문장', '저장한 프롬프트 편집');
     check(actionStyle(find('#writer .confirm > .delete-prompt:first-child')) === clearStyle, '전체 지우기와 삭제 디자인 일치');
     check(find('#writer').scrollWidth <= find('#writer').clientWidth, '프롬프트 버튼 너비');
+    const picker = find('#termPicker');
+    find('#writer .add-terms').click();
+    check(!find('#writer').open && !picker.hidden && !warnsOnLeave()
+      && find('#term-button .pick').disabled && find('#pickedCount').textContent === '2', '저장한 용어 선택 표시');
+    find('#term-button .inspect').click();
+    check(find('#writer .include').hidden, '기존 용어 중복 추가 방지');
     find('#writer .close-writer').click();
-    check(!find('#writer').open && requests.length === 1, '저장 없이 닫기');
+    find('#term-toggle .pick').click();
+    check(warnsOnLeave() && find('#pickedCount').textContent === '3', '용어 선택 중 새로고침 경고');
+    find('#term-toggle .pick').click();
+    check(!warnsOnLeave() && find('#pickedCount').textContent === '2', '새 용어 선택 해제');
+    find('#term-toggle .pick').click();
+    find('#termPicker .cancel-terms').click();
+    check(find('#writer').open && picker.hidden && find('#draft').value === '저장한 문장'
+      && !warnsOnLeave() && find('#pickedCount').textContent === '0', '선택 취소 후 수정 전 상태 복원');
+    find('#writer .basket button').click();
+    find('#writer .add-terms').click();
+    check(warnsOnLeave() && !find('#term-button .pick').disabled, '기존 용어를 뺀 후에도 편집 상태 유지');
+    find('#term-button .pick').click();
+    find('#termPicker .apply-terms').click();
+    check(warnsOnLeave() && !find('#writer .draft-warning').hidden
+      && find('#draft').value.startsWith('저장한 문장\n\n버튼'), '용어를 다시 담고 돌아오면 저장 전 경고 유지');
+    find('#writer .close-writer').click();
+    check(!find('#writer').open && !requests.length, '저장 없이 닫기');
+
+    const type = (selector, text) => {
+      const input = find(selector);
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+    };
+    find('#term-drawer .pick').click();
+    find('#mine').click();
+    type('#promptName','별도 초안');
+    type('#draft','초안 본문');
+    await app.showLibrary();
+    await find('#writer .prompt-list button:last-child').onclick();
+    const title = '<로그인> '.repeat(30).trim();
+    type('#promptName',title);
+    type('#draft','편집한 본문');
+    find('#writer .add-terms').click();
+    check(find('#termPicker strong').textContent === title && picker.scrollWidth <= picker.clientWidth
+      && find('#term-drawer .pick').getAttribute('aria-pressed') === 'false', '긴 이름 표시와 별도 초안 분리');
+    find('#term-toggle .pick').click();
+    find('nav [data-page="motion"]').click();
+    find('#search').click();
+    type('#look','토스트');
+    find('#term-toast .inspect').click();
+    type('#draft','직접 고친 토스트 문장');
+    find('#writer .include').click();
+    check(!find('#writer').open && find('#pickedCount').textContent === '4'
+      && find('#term-toast .pick').getAttribute('aria-pressed') === 'true', '검색 후 수정한 문장 추가');
+    find('#termPicker .apply-terms').click();
+    const content = find('#draft').value;
+    check(!requests.length && picker.hidden && find('#promptName').value === title
+      && content.startsWith('편집한 본문\n\n토글') && content.endsWith('\n\n직접 고친 토스트 문장')
+      && find('#pickedCount').textContent === '1', '편집 복귀 시 이름과 본문 유지 및 선택 순서');
+    find('#writer .add-terms').click();
+    check(find('#term-toast .pick').disabled, '재진입 시 추가한 용어 중복 방지');
+    type('#look','스피너');
+    find('#term-spin .pick').click();
+    find('#termPicker .cancel-terms').click();
+    check(find('#draft').value === content && find('#promptName').value === title, '선택 취소 시 이전 편집 내용 보존');
+    find('#writer .add-terms').click();
+    find('#mine').click();
+    await find('#writer .save-prompt').onclick();
+    const [update] = requests;
+    check(requests.length === 1 && update.path === '/prompts/40' && update.method === 'PUT'
+      && update.body.title === title && update.body.content === content
+      && update.body.items.map(item => item.termId).join() === 'button,glass,toggle,toast'
+      && update.body.items[3].promptText === '직접 고친 토스트 문장', '같은 저장본에 한 번만 수정 요청');
+    find('#writer .writer-tabs button').click();
+    check(find('#promptName').value === '별도 초안' && find('#draft').value === '초안 본문'
+      && page.querySelectorAll('#writer .basket button').length === 1, '용어 추가 후에도 별도 초안 유지');
   } finally {
     frame.remove();
   }
@@ -189,7 +269,7 @@ async function run() {
   const result = document.querySelector('#result');
   try {
     for (const width of [1280, 390]) await checkPage(width);
-    result.textContent = 'PASS 1280px / 390px · 용어 목록, 이미지, 검색, 토스트, 프롬프트 하단 버튼·전체 지우기·목록 스크롤, 스피너, 드로어, 바텀 시트, 플로팅 액션 버튼';
+    result.textContent = 'PASS 1280px / 390px · 저장본에 용어 추가·취소·수정 저장, 초안 분리·복원, 새로고침 경고, 전체 지우기·목록 스크롤, 검색 및 예시';
   } catch (error) {
     result.textContent = 'FAIL ' + error.message;
   }

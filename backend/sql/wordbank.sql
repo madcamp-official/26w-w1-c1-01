@@ -55,18 +55,6 @@ CREATE TABLE IF NOT EXISTS `user_term_progress` (
   FOREIGN KEY (`term_id`) REFERENCES `terms` (`id`) ON DELETE CASCADE
 );
 
--- 현재 작성 중인 '내 프롬프트' 목록
-CREATE TABLE IF NOT EXISTS `user_prompt_items` (
-  `user_id` bigint NOT NULL,
-  `term_id` bigint NOT NULL,
-  `position` int NOT NULL,
-  `prompt_text` text NOT NULL,
-  PRIMARY KEY (`user_id`, `term_id`),
-  UNIQUE (`user_id`, `position`),
-  FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
-  FOREIGN KEY (`term_id`) REFERENCES `terms` (`id`) ON DELETE RESTRICT
-);
-
 -- 사용자가 이름을 붙여 저장한 프롬프트. content에는 전체 편집을 마친 본문을 저장한다.
 CREATE TABLE IF NOT EXISTS `saved_prompts` (
   `id` bigint PRIMARY KEY AUTO_INCREMENT,

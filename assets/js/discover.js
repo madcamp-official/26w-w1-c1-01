@@ -48,7 +48,70 @@ function matching(input){
 }
 
 
-let picks=new Map(),limit=12,edited=null;
+const picks=new Map();
+let limit=12,edited=null,draftTitle='',draftSaved=false,editorDirty=false;
+// Keep additions to a saved prompt separate from both its edited text and the draft.
+let addingTerms=null;
+function currentDraftText(){
+ const source=[...picks.values()].join('\n\n');
+ return edited?.source===source?edited.value:source;
+}
+function hasUnsavedPrompt(){
+ return (picks.size>0&&!draftSaved)||editorDirty||!!(addingTerms?.dirty||addingTerms?.added.size);
+}
+function warnBeforeLeaving(event){
+ event.preventDefault();
+ event.returnValue=true;
+}
+function markDiscarded(){
+ // A flag lets the next page explain the reload without storing any draft text.
+ try{sessionStorage.setItem('prompt-discarded','1')}catch{}
+}
+function updatePromptWarning(enabled=hasUnsavedPrompt()){
+ const hint=$('#writer .draft-warning');
+ if(hint)hint.hidden=!enabled;
+ if(enabled){
+  window.addEventListener('beforeunload',warnBeforeLeaving);
+  window.addEventListener('pagehide',markDiscarded);
+ }else{
+  window.removeEventListener('beforeunload',warnBeforeLeaving);
+  window.removeEventListener('pagehide',markDiscarded);
+ }
+}
+function activePicks(){
+ return addingTerms?.added??picks;
+}
+function picksChanged(){
+ if(!addingTerms){
+  draftSaved=false;
+  if(!picks.size){edited=null;draftTitle=''}
+ }
+ updatePicks();
+ updatePromptWarning();
+}
+function startAddingTerms(id,title,content,existing){
+ addingTerms={id,title,content,existing,added:new Map(),dirty:editorDirty};
+ $('#writer').close();
+ $('#termPicker strong').textContent=title.trim()||'이름 없는 프롬프트';
+ $('#termPicker').hidden=false;
+ if(!$('.grid article'))navigate('find');
+ else updatePicks();
+ $('#termPicker .apply-terms').focus({preventScroll:true});
+}
+function finishAddingTerms(apply){
+ const {id,title,content,existing,added,dirty}=addingTerms;
+ if(!apply)added.clear();
+ addingTerms=null;
+ $('#termPicker').hidden=true;
+ $('#termPicker strong').textContent='';
+ updatePicks();
+ openWriter(null,null,{
+  id,title,content:[content,...added.values()].filter(Boolean).join('\n\n'),
+  items:[...promptItems(existing),...promptItems(added)],
+  dirty:dirty||added.size>0
+ });
+ $('.add-terms').focus();
+}
 const discovery=()=>$('#look');
 function promptText(t,card){
  const value=$('input[type=range]',card)?.value;
@@ -64,11 +127,14 @@ function promptText(t,card){
  return `${t.ko} (${t.en})\n${t.request.replaceAll('{v}',value).replaceAll('{choice}',choice)}`+(settings[t.id]||'');
 }
 function updatePicks(){
- if(!picks.size){edited=null;draftTitle=''}
- $('#pickedCount').textContent=picks.size;
+ const selection=activePicks();
+ $('#pickedCount').textContent=selection.size+(addingTerms?.existing.size??0);
+ if(addingTerms)$('#termPicker span').textContent='새 용어 '+selection.size+'개 선택';
  $$('.pick').forEach(b=>{
-  const on=picks.has(b.dataset.id);
-  b.setAttribute('aria-pressed',on);b.innerHTML=(on?icon('check',17):'<span aria-hidden="true">+</span>')+(on?'담김':'담기');
+  b.disabled=!!addingTerms?.existing.has(b.dataset.id);
+  const on=b.disabled||selection.has(b.dataset.id);
+  b.setAttribute('aria-pressed',on);
+  b.innerHTML=on?icon('check',17)+(b.disabled?'기존 용어':'담김'):'<span aria-hidden="true">+</span>담기';
  });
 }
 function promptButtons(t,card){
@@ -78,14 +144,20 @@ function promptButtons(t,card){
  $('.inspect',bar).onclick=()=>openWriter(t,card);
  const pick=$('.pick',bar);
  pick.onclick=()=>{
-  if(picks.has(t.id)){picks.delete(t.id);notify('프롬프트에서 뺐어요.')}
-  else{picks.set(t.id,promptText(t,card));notify('현재 설정으로 담았어요. 상단의 내 프롬프트에서 확인하세요.')}
-  savePicks();
+  const selection=activePicks();
+  if(selection.delete(t.id))notify('프롬프트에서 뺐어요.');
+  else{
+   selection.set(t.id,promptText(t,card));
+   notify(addingTerms?'현재 설정으로 담았어요.':'현재 설정으로 담았어요. 상단의 내 프롬프트에서 확인하세요.');
+  }
+  picksChanged();
  };
 }
-let draftTitle='';
-function writerFrame(title){
+function writerFrame(title,dirty=false){
  const d=$('#writer');
+ editorDirty=dirty;
+ d.onclose=()=>{if(!d.open){editorDirty=false;updatePromptWarning()}};
+ updatePromptWarning();
  d.innerHTML=`<div class="writer-top"><h2 id="writerTitle"></h2><button aria-label="프롬프트 창 닫기">${icon('close')}</button></div>`;
  $('#writerTitle',d).textContent=title;
  $('.writer-top button',d).onclick=()=>d.close();
@@ -142,20 +214,43 @@ async function showLibrary(message=''){
  }catch{status.textContent='목록을 불러오지 못했어요. 다시 시도해 주세요.'}
 }
 
-// A guest can sign in from the writer without replacing the account's current draft.
+// Consume the login handoff once. An ordinary reload always starts empty.
 function resumePrompt(){
+ try{localStorage.removeItem('tb-picks')}catch{}
+ const reload=performance.getEntriesByType('navigation')[0]?.type==='reload';
+ let input,discarded;
  try{
-  const input=sessionStorage.getItem('pending-prompt');
-  if(!input)return;
+  input=sessionStorage.getItem('pending-prompt');
   sessionStorage.removeItem('pending-prompt');
-  openWriter(null,null,JSON.parse(input));
+  discarded=sessionStorage.getItem('prompt-discarded');
+  sessionStorage.removeItem('prompt-discarded');
+ }catch{return}
+ if(reload){
+  if(discarded||input)notify('새로고침으로 저장하지 않은 프롬프트가 지워졌어요.');
+  return;
+ }
+ if(!currentUser||!input)return;
+ try{
+  const draft=JSON.parse(input);
+  for(const {termId,promptText} of draft.items)picks.set(termId,promptText);
+  draftTitle=draft.title;
+  edited={source:[...picks.values()].join('\n\n'),value:draft.content};
+  picksChanged();
+  openWriter();
  }catch{notify('작성 중인 문장을 불러오지 못했어요.')}
 }
+
+window.addEventListener('pageshow',event=>{
+ if(!event.persisted)return;
+ // Back from a cancelled login, with the original page still in memory.
+ try{sessionStorage.removeItem('pending-prompt');sessionStorage.removeItem('prompt-discarded')}catch{}
+ updatePromptWarning();
+});
 
 function openWriter(t,card,snapshot){
  const combined=!t;
  const selection=snapshot?new Map(snapshot.items.map(item=>[item.termId,item.promptText])):picks;
- const d=writerFrame(t?t.ko+' 프롬프트':snapshot?.id?'저장한 프롬프트':'내 프롬프트');
+ const d=writerFrame(t?t.ko+' 프롬프트':snapshot?.id?'저장한 프롬프트':'내 프롬프트',snapshot?.dirty);
  if(combined&&currentUser)writerTabs(d,!!snapshot?.id);
  if(combined&&!selection.size){
   d.insertAdjacentHTML('beforeend','<p>마음에 드는 블록에서 <b>+ 담기</b>를 눌러 보세요. 여러 용어와 설정을 한 번에 복사할 수 있어요.</p>');
@@ -168,7 +263,8 @@ function openWriter(t,card,snapshot){
    <div class="basket"></div>`);
  }
  d.insertAdjacentHTML('beforeend',`<label for="draft">원하는 대상과 동작에 맞게 수정해 보세요.</label>
-  <textarea id="draft" rows="${combined?7:6}" maxlength="${combined?4000000:16000}"></textarea>
+  <textarea id="draft" autocomplete="off" rows="${combined?7:6}" maxlength="${combined?4000000:16000}"></textarea>
+  <div class="draft-warning" hidden>저장하지 않은 프롬프트는 새로고침하면 사라져요.</div>
   <div class="copy-status" role="status"></div>`);
  writerActions(d,`
   ${combined&&!snapshot?'<button class="clear-draft">전체 지우기</button>':''}
@@ -178,23 +274,33 @@ function openWriter(t,card,snapshot){
  `,{draft:combined&&!snapshot?.id,canDelete:!!snapshot?.id});
  const draft=$('#draft',d),status=$('.copy-status',d);
  const compose=()=>[...selection.values()].join('\n\n');
- draft.value=t?promptText(t,card):snapshot?.content??(edited?.source===compose()?edited.value:compose());
+ draft.value=t?promptText(t,card):snapshot?.content??currentDraftText();
+ updatePromptWarning();
  draft.oninput=()=>{
   status.textContent='';
-  if(combined&&!snapshot)edited={source:compose(),value:draft.value};
+  if(combined&&!snapshot){
+   edited={source:compose(),value:draft.value};
+   draftSaved=false;
+  }else editorDirty=true;
+  updatePromptWarning();
  };
  if(combined){
   if(!snapshot)$('.clear-draft',d).onclick=()=>{
    popup('작성 중인 프롬프트를 지울까요?','담은 용어와 입력한 이름, 본문을 모두 지워요. 저장한 프롬프트는 그대로 남아요.','전체 지우기',()=>{
     picks.clear();
-    savePicks();
+    picksChanged();
     openWriter();
     $('.browse',d).focus();
    });
   };
   const name=$('#promptName',d);
   name.value=snapshot?.title??draftTitle;
-  name.oninput=()=>{if(!snapshot)draftTitle=name.value;status.textContent=''};
+  name.oninput=()=>{
+   if(!snapshot){draftTitle=name.value;draftSaved=false}
+   else editorDirty=true;
+   status.textContent='';
+   updatePromptWarning();
+  };
   for(const [id,line] of selection){
    const b=document.createElement('button');
    const label=terms.find(x=>x.id===id)?.ko||id;
@@ -207,30 +313,44 @@ function openWriter(t,card,snapshot){
     b.remove();
     draft.value=draft.value.replace(line,'').replace(/\n{3,}/g,'\n\n').trim();
     if(!snapshot){
-     savePicks();
+     picksChanged();
      if(!selection.size){openWriter();return}
      edited={source:compose(),value:draft.value};
-    }
+    }else{editorDirty=true;updatePromptWarning()}
     status.textContent='목록에서 뺐어요. 직접 고친 문장은 남아 있을 수 있어요.';
    };
    $('.basket',d).append(b);
   }
+  if(snapshot){
+   $('.basket',d).insertAdjacentHTML('beforeend','<button class="add-terms"><span aria-hidden="true">+</span>용어 추가</button>');
+   $('.add-terms',d).onclick=()=>startAddingTerms(snapshot.id,name.value,draft.value,selection);
+  }
   const save=$('.save-prompt',d);
   save.onclick=async()=>{
+   if(!currentUser){
+    signIn({title:name.value,content:draft.value,items:promptItems(selection)});
+    return;
+   }
    const title=name.value.trim();
    if(!title){status.textContent='프롬프트 이름을 입력해 주세요.';name.focus();return}
    if(!draft.value.trim()){status.textContent='저장할 문장을 입력해 주세요.';draft.focus();return}
    const input={title,content:draft.value,items:promptItems(selection)};
-   if(!currentUser){
-    try{sessionStorage.setItem('pending-prompt',JSON.stringify(input));signIn()}
-    catch{status.textContent='로그인 전에 문장을 복사해 주세요.'}
-    return;
-   }
    save.disabled=true;
    try{
     const id=snapshot?.id;
     await api(id?'/prompts/'+id:'/prompts',id?'PUT':'POST',input);
-    if(save.isConnected&&d.open)showLibrary('저장했어요.');
+    const unchanged=name.value.trim()===title&&draft.value===input.content&&selection.size===input.items.length;
+    if(!id&&unchanged&&save.isConnected){
+     draftSaved=true;
+     updatePromptWarning();
+    }
+    if(save.isConnected&&d.open){
+     if(unchanged)showLibrary('저장했어요.');
+     else{
+      status.textContent='이전 내용을 저장했어요. 방금 수정한 내용은 다시 저장해 주세요.';
+      save.disabled=false;
+     }
+    }
    }catch(error){
     status.textContent=error.status===401?'다시 로그인해 주세요.':'저장하지 못했어요. 내용을 확인하고 다시 시도해 주세요.';
     save.disabled=false;
@@ -245,10 +365,18 @@ function openWriter(t,card,snapshot){
    });
   };
  }else{
-  if(picks.has(t.id))$('.include',d).textContent='담은 문장 바꾸기';
-  $('.include',d).onclick=()=>{
+  const include=$('.include',d);
+  if(addingTerms?.existing.has(t.id)){
+   include.hidden=true;
+   status.textContent='편집 중인 프롬프트에 이미 담긴 용어예요.';
+  }else if(activePicks().has(t.id))include.textContent='담은 문장 바꾸기';
+  else if(addingTerms)include.textContent='편집 중인 프롬프트에 담기';
+  include.onclick=()=>{
    if(!draft.value.trim()){status.textContent='담을 문장을 입력해 주세요.';return}
-   picks.set(t.id,draft.value.trim());savePicks();d.close();notify('내 프롬프트에 담았어요.');
+   activePicks().set(t.id,draft.value.trim());
+   picksChanged();
+   d.close();
+   notify(addingTerms?'편집 중인 프롬프트에 담았어요.':'내 프롬프트에 담았어요.');
   };
  }
  $('.copyNow',d).onclick=async()=>{
@@ -282,7 +410,9 @@ function initDiscovery(){
  q.onkeydown=e=>{if(e.key==='Escape')searchFor('')};
  $('#clearLook').onclick=()=>{searchFor('');q.focus()};
  $('#more').onclick=()=>{limit+=12;discoverList(true)};
- $('#mine').onclick=()=>openWriter();
+ $('#mine').onclick=()=>addingTerms?finishAddingTerms(true):openWriter();
+ $('#termPicker .apply-terms').onclick=()=>finishAddingTerms(true);
+ $('#termPicker .cancel-terms').onclick=()=>finishAddingTerms(false);
 
  $('#search').onclick=()=>{if(page!=='find')navigate('find');q.focus();q.select()};
  $('#ideas').replaceChildren(...searchIdeas.map(x=>{

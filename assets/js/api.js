@@ -38,12 +38,11 @@ function promptItems(selection) {
   return [...selection].map(([termId,promptText]) => ({termId,promptText}));
 }
 
-// Serialize rapid toggles and complete draft replacements in the order they happened.
+// Apply bookmark and progress changes in the order they happened.
 function persist(path, method, body) {
   if (!currentUser) {
     try {
       localStorage.setItem('wordbank-v1',JSON.stringify({saved:[...saved],done:[...done]}));
-      localStorage.setItem('tb-picks',JSON.stringify([...picks]));
     } catch {
       notify('이 브라우저에서는 기록이 이번 방문 동안만 유지돼요.');
     }
@@ -55,11 +54,6 @@ function persist(path, method, body) {
   }).catch(() => showSyncError('계정에 변경 사항을 저장하지 못했어요. 다시 불러오면 저장된 기록으로 돌아갑니다.'));
 }
 
-function savePicks() {
-  updatePicks();
-  persist('/prompt-items','PUT',{items:promptItems(picks)});
-}
-
 async function loadAccount() {
   try {
     currentUser = await api('/users/me');
@@ -68,12 +62,11 @@ async function loadAccount() {
     return;
   }
   try {
-    const [bookmarks, progress, draft] = await Promise.all([
-      api('/bookmarks'), api('/progress'), api('/prompt-items')
+    const [bookmarks, progress] = await Promise.all([
+      api('/bookmarks'), api('/progress')
     ]);
     saved = new Set(bookmarks);
     done = new Set(progress);
-    picks = new Map(draft.items.map(item => [item.termId,item.promptText]));
   } catch {
     showSyncError('계정 기록을 불러오지 못했어요. 다시 불러오기 전까지 변경 사항이 저장되지 않아요.');
   }
@@ -84,18 +77,28 @@ function loadGuest() {
     const state = JSON.parse(localStorage.getItem('wordbank-v1')) || {};
     saved = new Set(state.saved);
     done = new Set(state.done);
-    picks = new Map(JSON.parse(localStorage.getItem('tb-picks')) || []);
   } catch { /* Keep the empty in-memory guest state if storage is unavailable. */ }
 }
 
-function signIn() {
+function signIn(input) {
+  if (picks.size) {
+    const draft = input ?? {title:draftTitle, content:currentDraftText(), items:promptItems(picks)};
+    try {
+      sessionStorage.setItem('pending-prompt', JSON.stringify(draft));
+    } catch {
+      if (!window.confirm('브라우저에 초안을 임시 보관할 수 없어요. 작성한 내용을 지우고 로그인할까요?')) return;
+    }
+    updatePromptWarning(false);
+  }
   location.href = API_ORIGIN+'/oauth2/authorization/google';
 }
 
 async function signOut() {
+  if (hasUnsavedPrompt() && !window.confirm('로그아웃하면 작성 중인 프롬프트가 사라져요. 로그아웃할까요?')) return;
   try {
     await writes;
     await api('/auth/logout','POST');
+    updatePromptWarning(false);
     location.reload();
   } catch {
     closeAccountDialog();

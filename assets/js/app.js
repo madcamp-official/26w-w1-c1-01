@@ -356,7 +356,7 @@ function openAccountDialog(){
    $('#accountTitle',d).textContent=currentUser.name||'사용자';
    $('#accountEmail',d).textContent=currentUser.email||'';
   }
-  if(!currentUser)$('#googleLogin',d).onclick=signIn;
+  if(!currentUser)$('#googleLogin',d).onclick=()=>signIn();
   else $('#logout',d).onclick=signOut;
  }
 }
@@ -379,6 +379,6 @@ async function start(){
  const hash=location.hash.slice(1);
  navigate(hash==='home'||hash===''?'find':hash,false);
  document.querySelector('header').inert=false;
- if(currentUser)resumePrompt();
+ resumePrompt();
 }
 start().catch(()=>showSyncError('용어를 불러오지 못했어요. 연결 상태를 확인해 주세요.'));

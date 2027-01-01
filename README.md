@@ -78,10 +78,13 @@
 | `users` | 내부 사용자 ID와 Google 계정 식별자 |
 | `categories`, `term_groups`, `terms` | 분야, 필터, 용어와 검색 표현, 예시 프롬프트 |
 | `user_bookmarks`, `user_term_progress` | 사용자별 북마크와 체험 완료 기록 |
-| `user_prompt_items` | 작성 중인 목록의 용어, 설정이 반영된 문장, 순서 |
 | `saved_prompts`, `saved_prompt_items` | 이름을 붙여 저장한 최종 본문과 저장 당시의 용어별 문장 및 순서 |
 
-비로그인 상태에서는 브라우저에 북마크, 체험 기록, 담은 용어를 보관합니다. 로그인하면 계정별 DB 기록을 표시합니다. 비로그인 상태에서 **로그인하고 저장**을 누르면 같은 탭에서 로그인 후 문장을 확인하고 저장할 수 있습니다. 나머지 브라우저 기록은 계정에 자동으로 합치지 않습니다.
+북마크와 체험 기록은 비로그인 상태에서는 브라우저에, 로그인 후에는 계정별로 DB에 보관합니다.
+
+프롬프트 초안은 로그인 여부와 관계없이 새로고침하면 사라집니다. **로그인하고 저장**을 누르면 같은 탭에서 Google 로그인으로 이동합니다. 이때만 초안을 `sessionStorage`로 전달하며, 돌아오면 이름과 본문, 담은 용어와 순서를 복원하고 임시 데이터를 지웁니다. 로그인한 사용자가 **저장**을 눌러야 DB에 기록됩니다. 기존 DB의 `user_prompt_items` 테이블은 더 이상 읽거나 쓰지 않습니다.
+
+**저장한 프롬프트**에서 항목을 열고 **+ 용어 추가**를 누르면 용어 페이지를 둘러보며 새 용어를 담을 수 있습니다. **편집으로 돌아가기**를 누르면 선택한 순서대로 본문 끝에 문장이 추가됩니다. **취소**하면 이번에 고른 용어만 제외됩니다. **저장**을 누르면 기존 저장본이 갱신되고, **작성 중** 탭의 초안은 그대로 유지됩니다.
 
 ## API 문서
 
@@ -97,7 +100,6 @@
 | PUT, DELETE | `/bookmarks/{slug}` | 북마크 추가, 해제 | 필요 |
 | PUT | `/progress/{slug}` | 체험 완료 | 필요 |
 | DELETE | `/progress` | 체험 기록 초기화 | 필요 |
-| GET, PUT | `/prompt-items` | 작성 중인 목록 조회, 전체 교체 | 필요 |
 | GET, POST | `/prompts` | 저장한 목록 조회, 새 프롬프트 저장 | 필요 |
 | GET, PUT, DELETE | `/prompts/{id}` | 저장한 프롬프트 조회, 수정, 삭제 | 필요 |
 
@@ -105,7 +107,7 @@
 
 **프롬프트 저장 예시**
 
-`POST /api/v1/prompts`와 `PUT /api/v1/prompts/{id}`는 아래 형식의 JSON을 받습니다. `PUT /api/v1/prompt-items`에는 `items` 필드만 보냅니다. 배열 순서가 담은 순서입니다.
+`POST /api/v1/prompts`와 `PUT /api/v1/prompts/{id}`는 아래 형식의 JSON을 받습니다. 배열 순서가 담은 순서입니다.
 
 ```json
 {
@@ -142,7 +144,7 @@ docker compose up -d --wait mysql
 - MySQL은 `127.0.0.1:13306`에서 동작하며 Docker 볼륨에 데이터를 유지합니다. `docker compose stop mysql`로 중지할 수 있습니다.
 - 빌드 시 [초기 데이터 생성 스크립트](scripts/seed.cjs)가 [용어 데이터](data/terms.js)에서 SQL을 만듭니다. 앱 시작 시 없는 테이블과 항목만 추가합니다. 기존 테이블의 컬럼 변경은 별도 마이그레이션이 필요합니다.
 - 기존 MySQL을 쓸 때는 Compose를 생략하고 해당 DB의 접속 정보와 JDBC 주소를 설정합니다. 이미 초기화한 환경에서는 `DB_INIT_MODE=never`로 시작 시 SQL 실행을 끌 수 있습니다.
-- 별도 프론트엔드 개발 서버를 사용한다면 `FRONTEND_URL`을 해당 주소로 설정합니다. 사이트에는 `index.html`, `assets/`, `data/terms.js`만 공개합니다.
+- 별도 프론트엔드 개발 서버를 사용한다면 로그인 후 초안을 복원할 수 있도록 `FRONTEND_URL`을 로그인 전 화면과 같은 프로토콜, 호스트, 포트로 설정합니다. 사이트에는 `index.html`, `assets/`, `data/terms.js`만 공개합니다.
 - `./gradlew test`는 H2에서 API 테스트를 실행합니다. `TEST_DB_URL`에 별도 테스트용 MySQL 주소를 지정하면 해당 DB에 스키마와 예시 데이터를 추가하고 테스트합니다.
 
 ### 기술 스택

@@ -312,7 +312,10 @@ function demo(box,t,complete){
  case 'compare':stepper(5,0,10,n=>`<code>${n} &gt; 5</code> 는 ${n>5?'참 (true)':'거짓 (false)'}`,'왼쪽 값');break;
  }
 }
-const API_ORIGIN='http://localhost:8080';
+const API_ORIGIN =
+  ['localhost', '127.0.0.1'].includes(window.location.hostname)
+    ? 'http://localhost:8080'
+    : '';
 let currentUser=null;
 function closeAccountDialog(){const d=$('#accountDialog');if(d.open)d.close()}
 async function loadCurrentUser(){

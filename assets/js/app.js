@@ -18,6 +18,7 @@ const paths = {
  down:'<path d="m6 9 6 6 6-6"/>',
  sun:'<circle cx="12" cy="12" r="4.6"/><path d="M12 1v2.2M12 21v2m-11-11h2m18 0h2M4.3 4.3l1.5 1.5m12.4 12.4 1.5 1.5m0-15.4-1.5 1.5M5.8 18.2l-1.5 1.5"/>',
  reset:'<path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/>'
+ ,profile:'<circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>'
 };
 function icon(name,size=21){
  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
@@ -32,7 +33,7 @@ const pages={
  saved:['북마크','다시 보고 싶은 용어를 모아 두는 곳이에요.',['UI','디자인','모션','프로그래밍','게임 디자인']]
 };
 const categories=Object.keys(pages).filter(key=>key!=='saved');
-pages.find=['둘러보기','원하는 모습을 검색하고 AI에게 건넬 프롬프트를 만들어 보세요.',[]];
+pages.find=['홈','원하는 모습을 검색하고 AI에게 건넬 프롬프트를 만들어 보세요.',[]];
 const cardColors=['mint','lilac','butter','sky','pink','peach','butter','mint','lilac','peach','sky','pink'];
 const terms=termGroups.flatMap(({page,visual=false,items})=>
  items.map((item,index)=>{
@@ -131,14 +132,18 @@ function render(){
 function navigate(next,push=true){
  page=Object.hasOwn(pages,next)?next:'find';filter=-1;limit=12;
  if(page==='find')discovery().value='';
- if(push&&location.hash!=='#'+page)history.pushState(null,'','#'+page);
+ const hash=page==='find'?'#home':'#'+page;
+ if(push&&location.hash!==hash)history.pushState(null,'',hash);
  render();window.scrollTo(0,0);
 }
-$('nav').innerHTML=['find',...categories].map(key=>`<button data-page="${key}">${icon(key)}${pages[key][0]}</button>`).join('');
+$('nav').innerHTML=categories.map(key=>`<button data-page="${key}">${icon(key)}${pages[key][0]}</button>`).join('');
 $('#saved').dataset.page='saved';
 $$('nav button,#saved').forEach(b=>b.onclick=()=>navigate(b.dataset.page));
 $('.brand').onclick=e=>{e.preventDefault();navigate('find')};
-window.addEventListener('hashchange',()=>navigate(location.hash.slice(1),false));
+window.addEventListener('hashchange',()=>{
+ const hash=location.hash.slice(1);
+ navigate(hash==='home'||hash===''?'find':hash,false);
+});
 $('#reset').onclick=()=>popup('체험 기록을 초기화할까요?','모든 분야의 체험 완료 표시가 사라져요. 북마크는 그대로 유지돼요.','초기화',()=>{done.clear();persist();renderGrid();notify('체험 기록을 초기화했어요.')});
 initDiscovery();
 for(const d of [dialog,$('#writer')])d.onclick=e=>{
@@ -307,5 +312,63 @@ function demo(box,t,complete){
  case 'compare':stepper(5,0,10,n=>`<code>${n} &gt; 5</code> 는 ${n>5?'참 (true)':'거짓 (false)'}`,'왼쪽 값');break;
  }
 }
-navigate(location.hash.slice(1),false);
+const API_ORIGIN='http://localhost:8080';
+let currentUser=null;
+function closeAccountDialog(){const d=$('#accountDialog');if(d.open)d.close()}
+async function loadCurrentUser(){
+ try{
+  const response=await fetch(`${API_ORIGIN}/api/v1/users/me`,{credentials:'include',cache:'no-store'});
+  currentUser=response.ok?await response.json():null;
+ }catch{
+  currentUser=null;
+ }
+ const defaultIcon=$('.profile-default',$('#profile'));
+ const image=$('.profile-image',$('#profile'));
+ if(currentUser?.picture){
+  image.src=currentUser.picture;
+  image.hidden=false;
+  defaultIcon.hidden=true;
+  image.onerror=()=>{image.hidden=true;defaultIcon.hidden=false};
+ }else{
+  image.hidden=true;
+  defaultIcon.hidden=false;
+ }
+ $('#profile').setAttribute('aria-label',currentUser?'계정 메뉴':'로그인');
+}
+function openAccountDialog(){
+ const d=$('#accountDialog');
+ if(!d.open){
+  d.innerHTML=currentUser?'<div class="account-top"><div class="account-avatar"></div><div><h2 id="accountTitle"></h2><p id="accountEmail"></p></div></div><button id="logout" class="account-action">로그아웃</button>':'<h2 id="accountTitle">로그인</h2><p>Google 계정으로 용어블록을 이용해 보세요.</p><button id="googleLogin" class="google-login"><span aria-hidden="true">G</span>Google로 로그인</button>';
+  d.showModal();
+  if(currentUser){
+   $('.account-avatar',d).innerHTML=currentUser.picture?'<img alt="">':`<span>${icon('profile',28)}</span>`;
+   if(currentUser.picture){$('.account-avatar img',d).src=currentUser.picture}
+   $('#accountTitle',d).textContent=currentUser.name||'사용자';
+   $('#accountEmail',d).textContent=currentUser.email||'';
+  }
+  if(!currentUser)$('#googleLogin',d).onclick=()=>{window.location.href=`${API_ORIGIN}/oauth2/authorization/google`};
+  else $('#logout',d).onclick=async()=>{
+   try{
+    const response=await fetch(`${API_ORIGIN}/api/v1/auth/csrf`,{credentials:'include',cache:'no-store'});
+    const data=response.ok?await response.json():null;
+    await fetch(`${API_ORIGIN}/api/v1/auth/logout`,{method:'POST',credentials:'include',headers:data?.headerName&&data?.token?{[data.headerName]:data.token}:{},redirect:'follow'});
+   }finally{
+    closeAccountDialog();
+    await loadCurrentUser();
+    notify('로그아웃했어요.');
+   }
+  };
+ }
+}
+$('#profile').onclick=openAccountDialog;
+for(const d of [$('#accountDialog')]){
+ d.onclick=e=>{
+  if(e.target!==d)return;
+  const r=d.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();
+ };
+}
+loadCurrentUser();
+const initialHash=location.hash.slice(1);
+navigate(initialHash==='home'||initialHash===''?'find':initialHash,false);
 

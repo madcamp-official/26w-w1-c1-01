@@ -17,12 +17,16 @@
 </head>
 <body>
 <header><div class="wrap bar">
-<a class="brand" href="#find"><img src="assets/images/mark.svg" width="42" height="42" alt="">용어블록</a>
+<a class="brand" href="#home"><img src="assets/images/mark.svg" width="42" height="42" alt="">용어블록</a>
 <nav aria-label="분야"></nav>
 <div class="tools">
 <button id="search" aria-label="용어 검색"><i data-icon="search"></i></button>
 <button id="saved" aria-label="북마크"><i data-icon="bookmark"></i><span>북마크</span></button>
 <button id="mine" aria-label="내 프롬프트"><i data-icon="document"></i>내 프롬프트 <b id="pickedCount">0</b></button>
+<button id="profile" class="profile-button" aria-label="로그인 또는 계정 메뉴">
+  <span class="profile-default" aria-hidden="true"><i data-icon="profile"></i></span>
+  <img class="profile-image" alt="" hidden>
+</button>
 </div>
 </div></header>
 <main class="wrap">
@@ -42,6 +46,7 @@
 </main>
 <dialog id="writer" aria-labelledby="writerTitle"></dialog>
 <dialog id="popup"></dialog>
+<dialog id="accountDialog" aria-labelledby="accountTitle"></dialog>
 <div id="notice" role="status"></div>
 </body>
 </html>

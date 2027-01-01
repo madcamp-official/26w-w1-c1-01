@@ -15,8 +15,13 @@ async function checkPage(width) {
     if (!condition) throw new Error(width + 'px ' + label);
   };
   try {
+    for (let n = 0; n < 100 && !find('.grid article'); n++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
     check(find('.grid article'), '용어 목록');
-    check([...page.images].every(image => image.naturalWidth > 0), '이미지 로딩');
+    const images = [...page.images].filter(image => image.hasAttribute('src'));
+    await Promise.all(images.map(image => image.decode()));
+    check(images.length >= 2 && images.every(image => image.naturalWidth > 0), '이미지 로딩');
     const search = find('#look');
     search.value = '토스트';
     search.dispatchEvent(new Event('input'));
@@ -46,7 +51,36 @@ async function checkPage(width) {
     check(!message.textContent && stationary(), '토스트 자동 닫기와 버튼 위치');
     find('#term-toast .inspect').click();
     check(find('#writer').open && find('#draft').value.includes('토스트'), '프롬프트 보기');
-    find('#writer').close();
+    find('#writer .include').click();
+    search.value = '버튼';
+    search.dispatchEvent(new Event('input'));
+    find('#term-button .pick').click();
+    find('#mine').click();
+    check(find('#writer #promptName') && find('#draft').value.includes('토스트'), '내 프롬프트 작성');
+    find('#promptName').value = '로그인';
+    find('#promptName').dispatchEvent(new Event('input'));
+    find('#draft').value = '직접 작성한 문장';
+    find('#draft').dispatchEvent(new Event('input'));
+    check(!find('#writer .close-writer') && find('#writer .confirm > .clear-draft:first-child'), '작성 중 하단 버튼 배치');
+    find('#writer .writer-top button').click();
+    check(!find('#writer').open && find('#pickedCount').textContent === '2', '닫을 때 목록 유지');
+    find('#mine').click();
+    find('#writer .clear-draft').click();
+    find('#popup .confirm button:first-child').click();
+    check(find('#promptName').value === '로그인' && find('#draft').value === '직접 작성한 문장'
+      && page.querySelectorAll('#writer .basket button').length === 2, '전체 지우기 취소');
+    find('#writer .clear-draft').click();
+    find('#popup .confirm button:last-child').click();
+    check(find('#pickedCount').textContent === '0' && find('#writer .browse') && !find('#draft')
+      && find('#term-button .pick').getAttribute('aria-pressed') === 'false'
+      && frame.contentWindow.localStorage.getItem('tb-picks') === '[]', '작성 중인 목록 전체 지우기');
+    check(!find('#writer .close-writer') && !find('#writer .clear-draft'), '빈 작성 목록 하단 버튼');
+    find('#writer .writer-top button').click();
+    find('#term-button .pick').click();
+    find('#mine').click();
+    check(!find('#promptName').value && find('#draft').value.includes('버튼'), '이름과 본문 초기화');
+    find('#writer .basket button').click();
+    find('#writer .writer-top button').click();
 
     find('nav [data-page="motion"]').click();
     const spinner = find('#term-spin .spin');
@@ -103,6 +137,49 @@ async function checkPage(width) {
       page.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       check(overlay.hidden, id + ' Esc');
     }
+
+    // Exercise the account UI in this isolated iframe without contacting a real account.
+    const app = frame.contentWindow;
+    const items = [{termId:'button', promptText:'로그인 버튼'}, {termId:'glass', promptText:'유리 배경'}];
+    const entries = Array.from({length:40}, (_,i) => ({id:i+1,title:'프롬프트 '+(i+1)}));
+    const requests = [];
+    app.api = async (path, method, body) => {
+      if (method) requests.push({path, method, body});
+      if (path === '/prompts') return entries;
+      if (path === '/prompts/40') return {...entries[39],content:'저장한 문장',items};
+      return {'/users/me':{name:'테스트'}, '/bookmarks':[], '/progress':[], '/prompt-items':{items}}[path];
+    };
+    await app.loadAccount();
+    find('#mine').click();
+    check(find('#writer .save-prompt').textContent === '저장', '작성 중 저장 버튼');
+    const actionStyle = button => {
+      const style = app.getComputedStyle(button);
+      return [button.offsetLeft,style.color,style.border,style.borderRadius,style.padding,style.boxShadow].join('|');
+    };
+    const clear = find('#writer .confirm > .clear-draft:first-child');
+    const clearStyle = actionStyle(clear);
+    check(!find('#writer .close-writer') && clear.offsetTop === find('#writer .save-prompt').offsetTop, '작성 중 버튼 정렬');
+    clear.click();
+    find('#popup .confirm button:last-child').click();
+    await Promise.resolve();
+    check(requests.length === 1 && requests[0].method === 'PUT' && requests[0].path === '/prompt-items'
+      && requests[0].body.items.length === 0, '계정의 작성 목록만 비우기');
+    await app.showLibrary();
+    const list = find('#writer .prompt-list');
+    const footer = find('#writer .close-writer');
+    const footerTop = footer.getBoundingClientRect().top;
+    check(list.children.length === 40 && list.scrollHeight > list.clientHeight && list.clientHeight > 0
+      && app.getComputedStyle(list).overflowY === 'auto', '저장 목록 스크롤');
+    list.scrollTop = list.scrollHeight;
+    check(list.scrollTop > 0 && footer.getBoundingClientRect().top === footerTop
+      && find('#writer').scrollHeight <= find('#writer').clientHeight, '목록만 스크롤');
+    await list.lastElementChild.onclick();
+    check(!find('#writer .clear-draft') && find('#writer .save-prompt').textContent === '저장'
+      && find('#draft').value === '저장한 문장', '저장한 프롬프트 편집');
+    check(actionStyle(find('#writer .confirm > .delete-prompt:first-child')) === clearStyle, '전체 지우기와 삭제 디자인 일치');
+    check(find('#writer').scrollWidth <= find('#writer').clientWidth, '프롬프트 버튼 너비');
+    find('#writer .close-writer').click();
+    check(!find('#writer').open && requests.length === 1, '저장 없이 닫기');
   } finally {
     frame.remove();
   }
@@ -112,7 +189,7 @@ async function run() {
   const result = document.querySelector('#result');
   try {
     for (const width of [1280, 390]) await checkPage(width);
-    result.textContent = 'PASS 1280px / 390px · 용어 목록, 이미지, 검색, 토스트, 프롬프트, 스피너, 드로어, 바텀 시트, 플로팅 액션 버튼';
+    result.textContent = 'PASS 1280px / 390px · 용어 목록, 이미지, 검색, 토스트, 프롬프트 하단 버튼·전체 지우기·목록 스크롤, 스피너, 드로어, 바텀 시트, 플로팅 액션 버튼';
   } catch (error) {
     result.textContent = 'FAIL ' + error.message;
   }

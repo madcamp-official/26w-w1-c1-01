@@ -71,35 +71,52 @@
 
 ## DB 스키마
 
-<!-- ERD 이미지 또는 테이블 정의 -->
+[테이블 정의](wordbank.sql)는 MySQL 8.4 기준입니다. Google 로그인 시 `sub`로 사용자를 찾고 처음 로그인한 계정만 등록합니다. 이름, 이메일, 사진은 로그인 세션에서 읽습니다.
 
-### 테이블 목록
-
-| 테이블명 | 설명 |
+| 테이블 | 저장하는 데이터 |
 |---|---|
-|  |  |
-|  |  |
+| `users` | 내부 사용자 ID와 Google 계정 식별자 |
+| `categories`, `term_groups`, `terms` | 분야, 필터, 용어와 검색 표현, 예시 프롬프트 |
+| `user_bookmarks`, `user_term_progress` | 사용자별 북마크와 체험 완료 기록 |
+| `user_prompt_items` | 작성 중인 목록의 용어, 설정이 반영된 문장, 순서 |
+| `saved_prompts`, `saved_prompt_items` | 이름을 붙여 저장한 최종 본문과 저장 당시의 용어별 문장 및 순서 |
 
-### 주요 테이블 스키마
-
-```sql
--- 예시
-CREATE TABLE users (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  ...
-);
-```
-
----
+비로그인 상태에서는 브라우저에 북마크, 체험 기록, 담은 용어를 보관합니다. 로그인하면 계정별 DB 기록을 표시합니다. 비로그인 상태에서 **로그인하고 저장**을 누르면 같은 탭에서 로그인 후 문장을 확인하고 저장할 수 있습니다. 나머지 브라우저 기록은 계정에 자동으로 합치지 않습니다.
 
 ## API 문서
 
-| Method | Endpoint | 설명 | 요청 | 응답 | 인증 |
-|---|---|---|---|---|---|
-| GET |  |  |  |  |  |
-| POST |  |  |  |  |  |
-| PUT |  |  |  |  |  |
-| DELETE |  |  |  |  |  |
+기본 경로는 `/api/v1`입니다. 용어 ID는 `button`, `glass` 같은 문자열입니다. 검색은 `/terms`에서 읽은 목록에 기존 검색 알고리즘을 적용합니다.
+
+| 메서드 | 경로 | 기능 | 로그인 |
+|---|---|---|---|
+| GET | `/categories`, `/terms` | 분야 및 필터, 용어 목록 | 공개 |
+| GET | `/users/me` | 내 Google 프로필 | 필요 |
+| GET | `/auth/csrf` | CSRF 헤더 이름과 토큰 | 공개 |
+| POST | `/auth/logout` | 로그아웃 | 필요 |
+| GET | `/bookmarks`, `/progress` | 북마크, 체험 완료 용어 ID 목록 | 필요 |
+| PUT, DELETE | `/bookmarks/{slug}` | 북마크 추가, 해제 | 필요 |
+| PUT | `/progress/{slug}` | 체험 완료 | 필요 |
+| DELETE | `/progress` | 체험 기록 초기화 | 필요 |
+| GET, PUT | `/prompt-items` | 작성 중인 목록 조회, 전체 교체 | 필요 |
+| GET, POST | `/prompts` | 저장한 목록 조회, 새 프롬프트 저장 | 필요 |
+| GET, PUT, DELETE | `/prompts/{id}` | 저장한 프롬프트 조회, 수정, 삭제 | 필요 |
+
+로그인 요청은 `/oauth2/authorization/google`에서 시작합니다. API 요청에 세션 쿠키를 포함하고 변경 요청에는 `/auth/csrf`에서 받은 `headerName`과 `token`을 헤더로 보냅니다. 사용자 ID는 로그인 세션에서 결정합니다.
+
+**프롬프트 저장 예시**
+
+`POST /api/v1/prompts`와 `PUT /api/v1/prompts/{id}`는 아래 형식의 JSON을 받습니다. `PUT /api/v1/prompt-items`에는 `items` 필드만 보냅니다. 배열 순서가 담은 순서입니다.
+
+```json
+{
+  "title": "로그인",
+  "content": "반투명 유리 카드 안에 Google 로그인 버튼을 배치해 줘.",
+  "items": [
+    {"termId": "button", "promptText": "Google 로그인 버튼을 만들어 줘."},
+    {"termId": "glass", "promptText": "카드에 글래스모피즘을 적용해 줘."}
+  ]
+}
+```
 
 ---
 
@@ -110,26 +127,31 @@ CREATE TABLE users (
 
 ### 실행 방법
 
+로컬 개발에는 JDK 17, Node.js 18 이상, Docker Compose를 사용합니다. Gradle Wrapper가 포함돼 있습니다.
+
+1. 저장소 루트에서 `cd backend`를 실행합니다. `.env`가 없을 때만 `cp .env.example .env`로 만듭니다.
+2. `.env`에 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DB_USERNAME`, `DB_PASSWORD`, `DB_URL`을 채웁니다. Compose를 사용한다면 예시의 로컬 DB 주소를 유지하고 새 비밀번호를 지정합니다.
+3. Google OAuth 클라이언트에 리디렉션 주소 `http://localhost:8080/login/oauth2/code/google`을 등록합니다.
+4. 아래 명령을 `backend`에서 실행하고 [로컬 사이트](http://localhost:8080)를 엽니다. Spring Boot가 화면과 API를 함께 제공합니다.
+
 ```bash
-# 환경 설정
-cp .env.example .env
-
-# 의존성 설치
-npm install   # 또는 pip install -r requirements.txt 등
-
-# 실행
-npm run dev
+docker compose up -d --wait mysql
+./gradlew bootRun
 ```
+
+- MySQL은 `127.0.0.1:13306`에서 동작하며 Docker 볼륨에 데이터를 유지합니다. `docker compose stop mysql`로 중지할 수 있습니다.
+- 빌드 시 [초기 데이터 생성 스크립트](scripts/seed.cjs)가 [용어 데이터](data/terms.js)에서 SQL을 만듭니다. 앱 시작 시 없는 테이블과 항목만 추가합니다. 기존 테이블의 컬럼 변경은 별도 마이그레이션이 필요합니다.
+- 기존 MySQL을 쓸 때는 Compose를 생략하고 해당 DB의 접속 정보와 JDBC 주소를 설정합니다. 이미 초기화한 환경에서는 `DB_INIT_MODE=never`로 시작 시 SQL 실행을 끌 수 있습니다.
+- 별도 프론트엔드 개발 서버를 사용한다면 `FRONTEND_URL`을 해당 주소로 설정합니다. 사이트에는 `index.html`, `assets/`, `data/terms.js`만 공개합니다.
+- `./gradlew test`는 H2에서 API 테스트를 실행합니다. `TEST_DB_URL`에 별도 테스트용 MySQL 주소를 지정하면 해당 DB에 스키마와 예시 데이터를 추가하고 테스트합니다.
 
 ### 기술 스택
 
 | 분류 | 사용 기술 |
 |---|---|
-| Frontend |  |
-| Backend |  |
-| Database |  |
-| Deployment |  |
-| 기타 |  |
+| Frontend | HTML, CSS, JavaScript |
+| Backend | Spring Boot, Spring Security OAuth2, Spring Data JPA, JDBC |
+| Database | MySQL 8.4 |
 
 ---
 

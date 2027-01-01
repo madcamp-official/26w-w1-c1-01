@@ -8,12 +8,12 @@
 <link rel="icon" href="assets/images/mark.svg">
 <link rel="stylesheet" href="assets/css/style.css">
 <link rel="stylesheet" href="assets/css/game.css">
-<link rel="stylesheet" href="assets/css/discover.css?v=4">
-<script src="data/terms.js?v=3" defer></script>
+<link rel="stylesheet" href="assets/css/discover.css?v=7">
+<script src="assets/js/api.js" defer></script>
 <script src="assets/js/game.js" defer></script>
 <script src="assets/js/examples.js?v=5" defer></script>
-<script src="assets/js/discover.js" defer></script>
-<script src="assets/js/app.js" defer></script>
+<script src="assets/js/discover.js?v=4" defer></script>
+<script src="assets/js/app.js?v=2" defer></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -31,6 +31,7 @@
 </div>
 </div></header>
 <main class="wrap">
+<div id="syncError" role="alert" hidden><span></span><button>다시 불러오기</button></div>
 <div class="hero">
 <div><h1></h1><p id="intro"></p>
 <div class="lookbar"><i data-icon="search"></i><input id="look" type="text" aria-label="모습이나 용어 검색" maxlength="120" autocomplete="off" placeholder="예) 누르면 물결이 퍼지는 버튼"><button id="clearLook" aria-label="검색 지우기" data-icon="close" hidden></button><kbd>/</kbd></div></div>

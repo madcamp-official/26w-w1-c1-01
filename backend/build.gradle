@@ -33,9 +33,29 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testCompileOnly 'org.projectlombok:lombok'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	testRuntimeOnly 'com.h2database:h2'
 	testAnnotationProcessor 'org.projectlombok:lombok'
 }
 
 tasks.named('test') {
 	useJUnitPlatform()
+}
+
+// Package the public files only. Local credentials and SQL stay outside the web root.
+def seedFile = layout.buildDirectory.file('generated/catalog/data.sql')
+tasks.register('generateCatalog', Exec) {
+    inputs.files('../data/terms.js', '../scripts/seed.cjs')
+    outputs.file(seedFile)
+    doFirst { seedFile.get().asFile.parentFile.mkdirs() }
+    commandLine 'node', '../scripts/seed.cjs', seedFile.get().asFile
+}
+
+tasks.named('processResources') {
+    dependsOn 'generateCatalog'
+    from(seedFile)
+    from('../wordbank.sql') { rename { 'schema.sql' } }
+    from('..') {
+        include 'index.html', 'data/terms.js', 'assets/**'
+        into 'static'
+    }
 }

@@ -1,14 +1,12 @@
 'use strict';
 
-// 둘러보기에서 먼저 보여 줄 용어 ID와 검색 제안 문구
-const featured = [
-  "press", "glass", "carousel", "toast", "glow", "flip", "gradient",
-  "skeleton", "bounce", "drawer", "typing", "neo", "sheet", "pixel",
-  "normal", "noise", "dots", "ripple", "badge", "blur", "hover",
-  "accordion", "fade", "mesh", "toggle", "stroke", "pulse", "shake",
-  "grain", "fab", "zoom", "progress", "chip", "dash", "spin",
-];
-const searchIdeas = ['유리처럼 흐릿한','사진을 옆으로 넘기기','빛이 번지는','버튼을 누르면','통통 튀는'];
+const catalogPages={
+ ui:['UI','UI는 사람이 보고 조작하는 화면 요소예요. 직접 눌러 보세요.',['입력과 선택','정보 표시','탐색과 이동']],
+ design:['디자인','색과 글자, 모양을 바꾸며 디자인의 차이를 살펴보세요.',['색상','글자','배치와 모양','질감과 효과']],
+ motion:['모션','블록을 눌러 움직임을 확인하고 원하는 동작을 프롬프트에 담아 보세요.',['반응','화면 전환','강조와 반복']],
+ code:['프로그래밍','값을 바꾸고 결과를 보며 코드가 어떻게 작동하는지 알아보세요.',['데이터','실행 흐름','연산']],
+ game:['게임 디자인','가운데 선을 좌우로 움직여 같은 장면의 적용 전후를 비교해 보세요.',['표면과 빛','절차적 생성','화면 효과']],
+};
 
 // group은 분야별 필터 번호(0부터 시작), visual은 examples.js에서 그리는 예시입니다.
 const termGroups = [
@@ -515,3 +513,5 @@ const termGroups = [
     ]
   },
 ];
+
+if (typeof module !== 'undefined') module.exports = {catalogPages, termGroups};

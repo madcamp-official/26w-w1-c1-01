@@ -1,48 +1,183 @@
-# 용어블록
+# 26w-w1-c1-01
 
-머릿속에 떠오른 화면이나 동작을 일상적인 말로 검색하고, 예시를 직접 조작하며 정확한 용어와 AI 개발 프롬프트를 찾는 한국어 웹사이트입니다.
+## 공통과제 I : 웹 기반 프로젝트 (2인 1팀)
 
-## 사용 방법
+**목적:** 공통 과제를 함께 수행하며 웹 개발의 전체 흐름을 빠르게 익히고 협업에 적응하기
 
-1. 검색창에 ‘뒤가 뿌옇게 보이는 카드’ 또는 ‘누르면 물결이 퍼지는 버튼’을 입력합니다.
-2. 검색된 예시를 조작해 원하는 효과와 비교합니다. 게임 디자인에서는 가운데 선을 움직여 적용 전후를 비교할 수 있습니다.
-3. **프롬프트 보기**를 눌러 문장을 수정하거나 **담기**로 여러 효과를 모읍니다.
-4. **내 프롬프트**에서 문장을 다듬고 복사한 뒤 사용하는 AI 도구에 붙여 넣습니다.
+**결과물:** 기획부터 배포까지 완료된 웹 서비스와 관련 문서 일체
 
-UI 24개, 디자인 21개, 모션 12개, 프로그래밍 9개, 게임 디자인 6개를 제공합니다. 검색과 프롬프트 조합은 브라우저 안에서 동작합니다. 북마크, 체험 기록, 담은 항목은 해당 브라우저의 로컬 저장소에 보관합니다.
+---
 
-## 실행
+## 팀원
 
-별도 빌드나 패키지 설치, API 키가 필요하지 않습니다. 프로젝트 폴더에서 다음 명령을 실행합니다.
+| 이름 | 학교 | GitHub | 역할 |
+|---|---|---|---|
+| 팀원 1 |  |  |  |
+| 팀원 2 |  |  |  |
 
-```bash
-python3 -m http.server 8000 --bind 127.0.0.1
+---
+
+## 기획안
+
+- **주제:**
+- **목적:**
+- **핵심 기능:**
+  -
+  -
+  -
+- **예상 사용자:**
+- **팀원별 역할:**
+
+
+### 개발 일정
+
+| 날짜 | 목표 |
+|---|---|
+| Day 1 |  |
+| Day 2 |  |
+| Day 3 |  |
+| Day 4 |  |
+| Day 5 |  |
+| Day 6 |  |
+| Day 7 |  |
+
+---
+
+## 기능 명세서
+
+| 기능 | 설명 | 우선순위 |
+|---|---|---|
+|  |  | 필수 |
+|  |  | 필수 |
+|  |  | 선택 |
+|  |  | 선택 |
+
+---
+
+## IA 및 화면 설계서
+
+### 서비스 구조 (IA)
+
+<!-- Figma 링크 또는 이미지 첨부 -->
+
+### 페이지별 화면 설계
+
+| 페이지 | 주요 UI 요소 | 사용자 행동 | 비고 |
+|---|---|---|---|
+| 메인 |  |  |  |
+|  |  |  |  |
+|  |  |  |  |
+
+---
+
+## DB 스키마
+
+<!-- ERD 이미지 또는 테이블 정의 -->
+
+### 테이블 목록
+
+| 테이블명 | 설명 |
+|---|---|
+|  |  |
+|  |  |
+
+### 주요 테이블 스키마
+
+```sql
+-- 예시
+CREATE TABLE users (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  ...
+);
 ```
 
-브라우저에서 [http://127.0.0.1:8000](http://127.0.0.1:8000)을 엽니다. 서버를 종료하려면 터미널에서 Control+C를 누릅니다.
+---
 
-## 정적 사이트 배포
+## API 문서
 
-빌드 명령은 비워 두고 저장소 루트를 게시 디렉터리로 지정합니다. 파일을 직접 업로드할 때는 `index.html`, `assets/`, `data/`를 같은 위치에 올립니다. 상대 경로를 사용하므로 도메인 루트와 `/wordbank/` 같은 하위 경로에서 모두 실행할 수 있습니다.
+| Method | Endpoint | 설명 | 요청 | 응답 | 인증 |
+|---|---|---|---|---|---|
+| GET |  |  |  |  |  |
+| POST |  |  |  |  |  |
+| PUT |  |  |  |  |  |
+| DELETE |  |  |  |  |  |
 
-## 파일 구성
+---
 
-| 파일 | 역할 |
-| --- | --- |
-| `index.html` | 화면 구조와 스크립트 로딩 순서 |
-| `data/terms.js` | 전체 용어와 설명, 검색 표현, 프롬프트 문구, 둘러보기 추천 순서와 검색 제안 |
-| `assets/js/app.js` | 카드 렌더링, 기본 예시, 화면 전환, 북마크와 체험 기록 |
-| `assets/js/examples.js` | UI, 디자인, 모션의 시각적 예시 |
-| `assets/js/discover.js` | 검색어 매칭, 프롬프트 작성과 복사 |
-| `assets/js/game.js` | Canvas 기반 게임 그래픽 효과와 적용 전후 비교 |
-| `assets/css/` | 기본 화면(`style.css`), 검색 및 예시(`discover.css`), 게임 비교 화면(`game.css`) 스타일 |
-| `assets/images/` | 로고(`mark.svg`)와 일러스트(`play.svg`, `play-game.svg`) |
+## 배포 결과물
 
-## 용어 수정과 추가
+- **서비스 URL:**
+- **시연 영상:** (선택)
 
-기존 용어의 이름, 설명, 검색 표현, 기본 프롬프트는 `data/terms.js`에서 수정합니다. 북마크와 체험 기록은 `id`로 연결되므로 기존 항목의 `id`는 유지합니다.
+### 실행 방법
 
-1. `termGroups`에서 분야(`page`)와 예시 유형에 맞는 `items` 배열에 항목을 추가합니다. 고유한 `id`, 한글명(`ko`), 영문명(`en`), 분류 번호(`group`), 설명(`desc`), 검색 표현(`cue`), 프롬프트(`request`)를 입력합니다. 분류 번호는 ‘전체’를 제외한 첫 필터가 0입니다. 별칭은 `extra`에 추가할 수 있습니다.
-2. `visual: true`인 그룹은 `assets/js/examples.js`의 `visualDemo`, 게임 디자인은 `assets/js/game.js`의 `effects`, 나머지는 `assets/js/app.js`의 `demo`에서 새 ID에 맞는 예시를 구현합니다. 사용자가 조작하면 `complete()`를 호출합니다.
-3. 예시 전용 스타일은 `assets/css/`의 해당 파일에 추가합니다. 슬라이더 값을 프롬프트에 넣으려면 문장에 `{v}`를 사용합니다.
-4. 한글명과 영문명, 일상 표현 검색을 확인하고 프롬프트와 모바일 화면을 점검합니다. 용어 수가 바뀌면 이 문서와 `index.html`의 설명도 갱신합니다.
+```bash
+# 환경 설정
+cp .env.example .env
+
+# 의존성 설치
+npm install   # 또는 pip install -r requirements.txt 등
+
+# 실행
+npm run dev
+```
+
+### 기술 스택
+
+| 분류 | 사용 기술 |
+|---|---|
+| Frontend |  |
+| Backend |  |
+| Database |  |
+| Deployment |  |
+| 기타 |  |
+
+---
+
+## 회고 문서
+
+> [KPT 방법론 참고](https://velog.io/@habwa/%EB%8B%A8%EA%B8%B0-%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%ED%9A%8C%EA%B3%A0-KPT-%EB%B0%A9%EB%B2%95%EB%A1%A0)
+
+### Keep — 잘 된 점, 다음에도 유지할 것
+
+-
+-
+-
+
+### Problem — 아쉬웠던 점, 개선이 필요한 것
+
+-
+-
+-
+
+### Try — 다음번에 시도해볼 것
+
+-
+-
+-
+
+### 팀원별 소감
+
+**팀원 1:**
+
+> 
+
+**팀원 2:**
+
+> 
+
+---
+
+## 참고 자료
+
+- [SDD(스펙 주도 개발) 이해하기](https://news.hada.io/topic?id=21338)
+- [Software Design Document Best Practices](https://www.atlassian.com/work-management/project-management/design-document)
+- [IA 정보구조도 작성 방법](https://brunch.co.kr/@nyonyo/7)
+- [기획자 화면설계서 작성법](https://brunch.co.kr/@soup/10)
+- [Figma 와이어프레임 가이드](https://www.figma.com/ko-kr/resource-library/what-is-wireframing/)
+- [무료 Figma 와이어프레임 키트](https://www.figma.com/ko-kr/templates/wireframe-kits/)
+- [와이어프레임 실전](https://www.elancer.co.kr/blog/view?seq=164)
+- [ERD/DB 설계 총정리](https://inpa.tistory.com/entry/DB-%F0%9F%93%9A-%EB%8D%B0%EC%9D%B4%ED%84%B0-%EB%AA%A8%EB%8D%B8%EB%A7%81-%EA%B0%9C%EB%85%90-ERD-%EB%8B%A4%EC%9D%B4%EC%96%B4%EA%B7%B8%EB%9E%A8)
+- [API 명세서 작성 가이드라인](https://velog.io/@sebinChu/BackEnd-API-%EB%AA%85%EC%84%B8%EC%84%9C-%EC%9E%91%EC%84%B1-%EA%B0%80%EC%9D%B4%EB%93%9C-%EB%9D%BC%EC%9D%B8)
+- [좋은 README 작성하는 방법](https://velog.io/@sabo/good-readme)
+- [단기 프로젝트 회고 KPT 방법론](https://velog.io/@habwa/%EB%8B%A8%EA%B8%B0-%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%ED%9A%8C%EA%B3%A0-KPT-%EB%B0%A9%EB%B2%95%EB%A1%A0)

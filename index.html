@@ -23,7 +23,8 @@
 <button id="search" aria-label="용어 검색"><i data-icon="search"></i></button>
 <button id="saved" aria-label="북마크"><i data-icon="bookmark"></i><span>북마크</span></button>
 <button id="mine" aria-label="내 프롬프트"><i data-icon="document"></i>내 프롬프트 <b id="pickedCount">0</b></button>
-<button id="profile" class="profile-button" aria-label="로그인 또는 계정 메뉴">
+<button id="login" aria-haspopup="dialog" aria-controls="accountDialog">로그인</button>
+<button id="profile" class="profile-button" aria-label="계정 메뉴" aria-haspopup="dialog" aria-controls="accountDialog" hidden>
   <span class="profile-default" aria-hidden="true"><i data-icon="profile"></i></span>
   <img class="profile-image" alt="" hidden>
 </button>

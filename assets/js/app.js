@@ -322,9 +322,13 @@ async function loadCurrentUser(){
  }catch{
   currentUser=null;
  }
- const defaultIcon=$('.profile-default',$('#profile'));
- const image=$('.profile-image',$('#profile'));
- if(currentUser?.picture){
+ const profile=$('#profile');
+ $('#login').hidden=!!currentUser;
+ profile.hidden=!currentUser;
+ if(!currentUser)return;
+ const defaultIcon=$('.profile-default',profile);
+ const image=$('.profile-image',profile);
+ if(currentUser.picture){
   image.src=currentUser.picture;
   image.hidden=false;
   defaultIcon.hidden=true;
@@ -333,7 +337,6 @@ async function loadCurrentUser(){
   image.hidden=true;
   defaultIcon.hidden=false;
  }
- $('#profile').setAttribute('aria-label',currentUser?'계정 메뉴':'로그인');
 }
 function openAccountDialog(){
  const d=$('#accountDialog');
@@ -360,6 +363,7 @@ function openAccountDialog(){
   };
  }
 }
+$('#login').onclick=openAccountDialog;
 $('#profile').onclick=openAccountDialog;
 for(const d of [$('#accountDialog')]){
  d.onclick=e=>{

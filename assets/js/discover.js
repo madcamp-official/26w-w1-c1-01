@@ -166,13 +166,13 @@ function writerFrame(title,dirty=false){
  return d;
 }
 
-function writerActions(d,actions='',{draft=false,canDelete=false}={}){
+function writerActions(d,actions='',{draft=false,savedId}={}){
  d.insertAdjacentHTML('beforeend',`<div class="confirm">
-  ${canDelete?'<button class="delete-prompt">삭제</button>':''}
+  ${savedId?'<button class="delete-prompt">삭제</button>':''}
   ${draft?'':'<button class="close-writer">닫기</button>'}
   ${actions}
  </div>`);
- if(!draft)$('.close-writer',d).onclick=()=>d.close();
+ if(!draft)$('.close-writer',d).onclick=()=>savedId?showLibrary('',savedId):d.close();
 }
 
 function writerTabs(d,library=false){
@@ -185,7 +185,7 @@ function writerTabs(d,library=false){
  list.onclick=()=>showLibrary();
 }
 
-async function showLibrary(message=''){
+async function showLibrary(message='',focusId){
  const d=writerFrame('내 프롬프트');
  writerTabs(d,true);
  d.insertAdjacentHTML('beforeend','<div class="library-status" role="status"></div><div class="prompt-list" role="region" aria-label="저장한 프롬프트 목록"></div>');
@@ -210,6 +210,7 @@ async function showLibrary(message=''){
     }
    };
    list.append(row);
+   if(entry.id===focusId&&d.open)row.focus();
   }
  }catch{status.textContent='목록을 불러오지 못했어요. 다시 시도해 주세요.'}
 }
@@ -271,7 +272,7 @@ function openWriter(t,card,snapshot){
   ${combined?'':'<button class="include">내 프롬프트에 담기</button>'}
   <button class="copyNow">${icon('duplicate',17)}복사하기</button>
   ${combined?`<button class="save-prompt">${currentUser?'저장':'로그인하고 저장'}</button>`:''}
- `,{draft:combined&&!snapshot?.id,canDelete:!!snapshot?.id});
+ `,{draft:combined&&!snapshot?.id,savedId:snapshot?.id});
  const draft=$('#draft',d),status=$('.copy-status',d);
  const compose=()=>[...selection.values()].join('\n\n');
  draft.value=t?promptText(t,card):snapshot?.content??currentDraftText();

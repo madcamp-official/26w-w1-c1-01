@@ -1,4 +1,5 @@
 :root{--ink:#191a19;--paper:#fbfbf8;--green:#aeef66;--purple:#ab85ff;--yellow:#ffce42;--line:1.6px solid var(--ink);color:var(--ink);background:var(--paper);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans CJK KR","Malgun Gothic",sans-serif;letter-spacing:-.035em}
+html{scrollbar-gutter:stable}
 *{box-sizing:border-box}
 body,h1,h2,p{margin:0}
 body{min-width:300px;word-break:keep-all}

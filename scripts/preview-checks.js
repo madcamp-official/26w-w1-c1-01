@@ -24,6 +24,21 @@ async function checkPage(width) {
     const images = [...page.images].filter(image => image.hasAttribute('src'));
     await Promise.all(images.map(image => image.decode()));
     check(images.length >= 2 && images.every(image => image.naturalWidth > 0), '이미지 로딩');
+    const layout = () => ['.brand','#saved','main'].map(selector => {
+      const { left, width } = find(selector).getBoundingClientRect();
+      return [left,width].join(',');
+    }).join('|');
+    const homeLayout = layout();
+    find('#saved').click();
+    check(find('.grid .empty') && layout() === homeLayout, '빈 북마크 이동 시 가로 위치 유지');
+    find('nav [data-page="ui"]').click();
+    find('#term-button .save').click();
+    const uiLayout = layout();
+    find('#saved').click();
+    check(find('#term-button') && layout() === uiLayout, '용어가 있는 북마크 이동 시 가로 위치 유지');
+    find('#term-button .save').click();
+    check(find('.grid .empty') && layout() === uiLayout, '마지막 북마크 해제 시 가로 위치 유지');
+    find('.brand').click();
     const search = find('#look');
     search.value = '토스트';
     search.dispatchEvent(new Event('input'));
@@ -209,8 +224,12 @@ async function checkPage(width) {
     find('#termPicker .apply-terms').click();
     check(warnsOnLeave() && !find('#writer .draft-warning').hidden
       && find('#draft').value.startsWith('저장한 문장\n\n버튼'), '용어를 다시 담고 돌아오면 저장 전 경고 유지');
+    await find('#writer .close-writer').onclick();
+    check(find('#writer').open && find('#writer .prompt-list')?.children.length === 40
+      && !find('#draft') && !warnsOnLeave() && !requests.length, '저장 없이 편집을 닫으면 저장한 목록으로 복귀');
+    check(page.activeElement === find('#writer .prompt-list button:last-child'), '편집한 항목으로 포커스 복원');
     find('#writer .close-writer').click();
-    check(!find('#writer').open && !requests.length, '저장 없이 닫기');
+    check(!find('#writer').open, '목록에서 닫으면 프롬프트 창 닫기');
 
     const type = (selector, text) => {
       const input = find(selector);
@@ -269,7 +288,7 @@ async function run() {
   const result = document.querySelector('#result');
   try {
     for (const width of [1280, 390]) await checkPage(width);
-    result.textContent = 'PASS 1280px / 390px · 저장본에 용어 추가·취소·수정 저장, 초안 분리·복원, 새로고침 경고, 전체 지우기·목록 스크롤, 검색 및 예시';
+    result.textContent = 'PASS 1280px / 390px · 북마크 위치 유지, 편집 닫기·목록 복귀, 용어 추가·취소·수정 저장, 초안 분리·복원, 새로고침 경고, 전체 지우기·목록 스크롤, 검색 및 예시';
   } catch (error) {
     result.textContent = 'FAIL ' + error.message;
   }

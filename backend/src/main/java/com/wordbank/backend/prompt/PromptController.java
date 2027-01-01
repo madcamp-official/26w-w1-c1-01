@@ -16,18 +16,6 @@ public class PromptController {
     private final UserService users;
     private final PromptService prompts;
 
-    @GetMapping("/prompt-items")
-    public PromptService.Draft draft(@AuthenticationPrincipal OAuth2User principal) {
-        return prompts.draft(users.idOf(principal));
-    }
-
-    @PutMapping("/prompt-items")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void replaceDraft(@AuthenticationPrincipal OAuth2User principal,
-                             @Valid @RequestBody PromptService.Draft draft) {
-        prompts.replaceDraft(users.idOf(principal), draft);
-    }
-
     @GetMapping("/prompts")
     public List<PromptService.Summary> list(@AuthenticationPrincipal OAuth2User principal) {
         return prompts.list(users.idOf(principal));

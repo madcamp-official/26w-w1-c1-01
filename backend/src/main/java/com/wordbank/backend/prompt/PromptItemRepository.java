@@ -17,33 +17,18 @@ class PromptItemRepository {
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
 
-    enum Collection {
-        DRAFT("user_prompt_items", "user_id"), SAVED("saved_prompt_items", "prompt_id");
-
-        final String table;
-        final String key;
-
-        Collection(String table, String key) {
-            this.table = table;
-            this.key = key;
-        }
-    }
-
-    List<PromptService.Item> list(Collection type, long owner) {
-        String query = "SELECT t.slug, i.prompt_text FROM " + type.table +
-                " i JOIN terms t ON i.term_id = t.id WHERE i." + type.key + " = ? ORDER BY i.position";
-        return jdbc.query(query, (rs, n) -> new PromptService.Item(rs.getString(1), rs.getString(2)), owner);
+    List<PromptService.Item> list(long promptId) {
+        return jdbc.query("""
+                SELECT t.slug, i.prompt_text FROM saved_prompt_items i
+                JOIN terms t ON i.term_id = t.id WHERE i.prompt_id = ? ORDER BY i.position
+                """, (rs, n) -> new PromptService.Item(rs.getString(1), rs.getString(2)), promptId);
     }
 
     void lockUser(long userId) {
         jdbc.queryForObject("SELECT id FROM users WHERE id = ? FOR UPDATE", Long.class, userId);
     }
 
-    void replace(Collection type, long owner, List<PromptService.Item> items) {
-        if (items.isEmpty()) {
-            jdbc.update("DELETE FROM " + type.table + " WHERE " + type.key + " = ?", owner);
-            return;
-        }
+    void replace(long promptId, List<PromptService.Item> items) {
         var slugs = items.stream().map(PromptService.Item::termId).toList();
         Map<String, Long> ids = new HashMap<>();
         named.query("SELECT slug, id FROM terms WHERE slug IN (:slugs)", Map.of("slugs", slugs),
@@ -52,12 +37,11 @@ class PromptItemRepository {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown or duplicate term");
         }
 
-        jdbc.update("DELETE FROM " + type.table + " WHERE " + type.key + " = ?", owner);
-        String insert = "INSERT INTO " + type.table + " (" + type.key +
-                ", term_id, position, prompt_text) VALUES (?, ?, ?, ?)";
+        jdbc.update("DELETE FROM saved_prompt_items WHERE prompt_id = ?", promptId);
+        String insert = "INSERT INTO saved_prompt_items (prompt_id, term_id, position, prompt_text) VALUES (?, ?, ?, ?)";
         jdbc.batchUpdate(insert, IntStream.range(0, items.size()).mapToObj(index -> {
             var item = items.get(index);
-            return new Object[]{owner, ids.get(item.termId()), index, item.promptText()};
+            return new Object[]{promptId, ids.get(item.termId()), index, item.promptText()};
         }).toList());
     }
 }

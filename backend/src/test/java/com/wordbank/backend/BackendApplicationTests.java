@@ -47,7 +47,7 @@ class BackendApplicationTests {
         mvc.perform(get("/api/v1/terms")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(72))
                 .andExpect(jsonPath("$[0].id").value("button"));
-        for (String name : new String[]{"bookmarks", "progress", "prompts", "prompt-items"}) {
+        for (String name : new String[]{"bookmarks", "progress", "prompts"}) {
             mvc.perform(get("/api/v1/" + name)).andExpect(status().isUnauthorized());
         }
         mvc.perform(put("/api/v1/progress/button").with(alice)).andExpect(status().isForbidden());
@@ -76,24 +76,24 @@ class BackendApplicationTests {
     }
 
     @Test
-    void namedPromptIsAnOrderedSnapshotOwnedByTheSignedInUser() throws Exception {
-        var draft = "{\"items\":" + ITEMS + "}";
+    void onlySignedInUsersCanSaveAndDraftStorageIsDisabled() throws Exception {
+        mvc.perform(post("/api/v1/prompts").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(PROMPT)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/prompt-items").with(alice)).andExpect(status().isNotFound());
         mvc.perform(put("/api/v1/prompt-items").with(alice).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(draft)).andExpect(status().isNoContent());
-        mvc.perform(put("/api/v1/prompt-items").with(alice).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(draft.replace("glass","button")))
-                .andExpect(status().isBadRequest());
-        mvc.perform(get("/api/v1/prompt-items").with(alice)).andExpect(content().json(draft));
-        mvc.perform(get("/api/v1/prompt-items").with(bob)).andExpect(jsonPath("$.items").isEmpty());
+                .contentType(MediaType.APPLICATION_JSON).content(PROMPT)).andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/prompts").with(alice).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(PROMPT.replace("glass", "button"))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/prompts").with(alice)).andExpect(content().json("[]"));
+    }
 
+    @Test
+    void namedPromptIsAnOrderedSnapshotOwnedByTheSignedInUser() throws Exception {
         String response = mvc.perform(post("/api/v1/prompts").with(alice).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(PROMPT))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long id = new ObjectMapper().readTree(response).get("id").asLong();
         var url = "/api/v1/prompts/" + id;
-        mvc.perform(put("/api/v1/prompt-items").with(alice).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"items\":[]}")).andExpect(status().isNoContent());
-        mvc.perform(get("/api/v1/prompt-items").with(alice)).andExpect(jsonPath("$.items").isEmpty());
         mvc.perform(post("/api/v1/prompts").with(bob).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(PROMPT)).andExpect(status().isCreated());
         mvc.perform(get(url).with(bob)).andExpect(status().isNotFound());

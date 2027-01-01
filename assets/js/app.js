@@ -44,7 +44,7 @@ const terms=termGroups.flatMap(({page,visual=false,items})=>
   return {...item,page,visual,color,extra,keywords};
  })
 );
-const savedKey='termblock-v1';
+const savedKey='wordbank-v1';
 function readState(){
  try{return JSON.parse(localStorage.getItem(savedKey))||{}}catch{return {}}
 }

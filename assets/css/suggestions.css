@@ -17,7 +17,15 @@ article:focus:has(.term-credit){outline:3px solid #6245bd;outline-offset:6px}
 #boardTabs span{background:#e8e9e3;border-radius:18px;padding:1px 9px;min-width:26px;font-size:.91rem}
 #boardTabs span:empty{display:none}
 #boardTabs [aria-pressed=true] span{background:var(--green)}
-#boardSort{gap:6px}
+#boardSearch,#boardSearch>div{display:flex;align-items:center;gap:10px}
+#boardSearch{margin-bottom:20px}
+#boardSearch>div{flex:1;max-width:500px;min-width:0;background:white;border:1px solid #aaa;border-radius:12px;padding-left:14px}
+#boardSearch>div:focus-within{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+#boardSearch input{min-width:0;flex:1;width:100%;border:0;outline:0;font:inherit;color:inherit}
+#boardSearch button{padding:10px;flex:none}
+#mySuggestions{border:1px solid #cecfca;border-radius:12px;background:white;font-size:.94rem}
+#mySuggestions[aria-pressed=true]{border-color:var(--ink);background:var(--green)}
+#boardSort{gap:6px;flex-wrap:wrap}
 #boardSort button{border-radius:24px;padding:7px 15px;font-size:.94rem;border:1px solid #cecfca;background:white;font-weight:500}
 #boardSort button:hover{border-color:var(--ink)}
 #boardSort button[aria-pressed=true]{color:white;background:var(--ink);border-color:var(--ink);font-weight:650}
@@ -114,6 +122,10 @@ article:focus:has(.term-credit){outline:3px solid #6245bd;outline-offset:6px}
  #suggestionDialog .confirm button,.suggestion-admin button{font-size:.92rem;padding:9px 13px}
 }
 @media(max-width:390px){
+ #boardSort button{font-size:.83rem;padding:7px 9px}
+ #boardSearch{gap:6px}
+ #boardSearch>div{padding-left:9px;gap:0}
+ #boardSearch input{font-size:.9rem}
  nav{gap:4px}nav button{font-size:.79rem}
  #boardTabs{gap:12px}
  #boardTabs button{font-size:.94rem}

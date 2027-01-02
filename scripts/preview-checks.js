@@ -336,6 +336,13 @@ async function checkSuggestions(app,find,check) {
   await click('nav [data-page="suggestions"]');
   check(!board.hidden && query.get('sort') === 'votes' && board.scrollWidth <= board.clientWidth
     && find('.bar').scrollWidth <= find('.bar').clientWidth, '건의함 기본 정렬과 화면 너비');
+  find('#boardSearch input').value = '  버튼  ';
+  await click('#boardSearch button');
+  await click('#mySuggestions');
+  check(query.get('q') === '버튼' && query.get('mine') === 'true','건의 검색과 내 건의 필터');
+  await click('#mySuggestions');
+  find('#boardSearch input').value = '';
+  await click('#boardSearch button');
   await click('#boardSort [data-sort="views"]');
   check(query.get('sort') === 'views' && !post.views,'조회순 정렬만으로 조회 수 증가 금지');
   const row = '.read-suggestion';
@@ -374,7 +381,7 @@ async function checkSuggestions(app,find,check) {
   await click('.read-suggestion');
   find('.suggestion-admin select').value = 'button';
   await click('.suggestion-admin button');
-  check(!modal.open && query.get('status') === 'applied' && find('.term-link')
+  check(!modal.open && query.get('sort') === 'applied' && query.get('status') === 'applied' && find('.term-link')
     && find('#suggestionList .suggestion-vote').disabled, '반영한 건의 분리와 추천 마감');
   await click('.term-link');
   check(board.hidden && find('#term-button .term-credit').textContent.includes(post.nickname)

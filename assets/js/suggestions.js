@@ -6,7 +6,10 @@ const suggestions = (() => {
  const list=document.querySelector('#suggestionList');
  const status=document.querySelector('#boardStatus');
  const pager=document.querySelector('#boardPager');
- const date=new Intl.DateTimeFormat('ko-KR',{year:'numeric',month:'long',day:'numeric'});
+ const date=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric'});
+ const search=document.querySelector('#boardSearch input');
+ const myPosts=document.querySelector('#mySuggestions');
+ let q='',mine=false;
  let sort='votes',index=0,request=0,nickname='',canApply=false;
 
  function init(){
@@ -23,7 +26,17 @@ const suggestions = (() => {
    if(['Tab','Enter',' '].includes(event.key))pointerFocus(false);
   },true);
   $('#newSuggestion').onclick=()=>currentUser?compose():login();
-  $$('#boardTabs button').forEach(button=>button.onclick=()=>navigate(button.dataset.page));
+  $('#boardSearch').onsubmit=event=>{
+   event.preventDefault();
+   q=search.value.trim();
+   render();
+  };
+  search.oninput=()=>{if(q&&!search.value){q='';render()}};
+  myPosts.onclick=()=>{mine=!mine;render()};
+  $$('#boardTabs button').forEach(button=>button.onclick=()=>{
+   sort=button.dataset.page==='applied'?'applied':'votes';
+   navigate(button.dataset.page);
+  });
   $$('#boardSort button').forEach(button=>button.onclick=()=>{
    sort=button.dataset.sort;
    render();
@@ -43,6 +56,12 @@ const suggestions = (() => {
   const ticket=++request;
   index=next;
   const applied=page==='applied';
+  if(!applied&&sort==='applied')sort='votes';
+  $('#boardSort [data-sort=applied]').hidden=!applied;
+  myPosts.hidden=!currentUser;
+  if(!currentUser)mine=false;
+  myPosts.setAttribute('aria-pressed',mine);
+  search.value=q;
   $$('#boardTabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.page===page));
   $$('#boardSort button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sort===sort));
   if(list.dataset.page!==page){
@@ -54,7 +73,10 @@ const suggestions = (() => {
   list.setAttribute('aria-busy','true');
   if(!list.children.length)status.textContent='건의를 불러오고 있어요.';
   try{
-   const result=await api(`/suggestions?status=${applied?'applied':'open'}&sort=${sort}&page=${index}`);
+   const query=new URLSearchParams({status:applied?'applied':'open',sort,page:index});
+   if(q)query.set('q',q);
+   if(mine)query.set('mine','true');
+   const result=await api('/suggestions?'+query);
    if(ticket!==request||board.hidden)return;
    canApply=result.canApply;
    nickname=result.nickname;
@@ -65,7 +87,10 @@ const suggestions = (() => {
    $('#boardTabs [data-page=applied] span').textContent=result.appliedCount;
    status.replaceChildren();
    list.replaceChildren(...result.items.map(row));
-   if(!total){
+   if(!total&&(q||mine)){
+    status.innerHTML='<div class="empty"><b>조건에 맞는 건의가 없어요.</b><p>다른 검색어나 게시판을 선택해 보세요.</p><button class="play mint">전체 보기</button></div>';
+    $('button',status).onclick=()=>{mine=false;q='';render()};
+   }else if(!total){
     status.innerHTML=`<div class="empty">
      <img src="assets/images/suggestion.svg" width="124" height="96" alt="">
      <b>${applied?'아직 반영된 건의가 없어요.':'첫 건의를 기다리고 있어요.'}</b>
@@ -94,6 +119,7 @@ const suggestions = (() => {
  function meta(item){
   return `<span class="suggestion-meta"><b>${escapeHtml(item.nickname)}</b>${item.mine?'<em>내 건의</em>':''}
    <time datetime="${escapeHtml(item.createdAt)}">${date.format(new Date(item.createdAt))}</time>
+   ${item.appliedAt?'<span>'+date.format(new Date(item.appliedAt))+' 반영</span>':''}
    <span>${icon('eye',16)} 조회 ${item.views}</span></span>`;
  }
 
@@ -200,7 +226,6 @@ const suggestions = (() => {
    actions.append(voteButton(item,true));
    if(item.termId){
     actions.append(termLink(item));
-    actions.insertAdjacentHTML('afterend',`<small>${date.format(new Date(item.appliedAt))} 반영</small>`);
    }
    if(canApply)adminControls(body,item);
   }catch{
@@ -250,7 +275,7 @@ const suggestions = (() => {
    try{
     await api('/suggestions','POST',input);
     if(!form.isConnected||!modal.open)return;
-    sort='latest';
+    q='';sort='latest';
     navigate('suggestions');
     notify('건의를 올렸어요.');
    }catch(e){
@@ -290,6 +315,7 @@ const suggestions = (() => {
    try{setCatalogTerms(await api('/terms'))}
    catch{message='반영 상태를 변경했어요. 블록을 보려면 새로고침해 주세요.'}
    if(!controls.isConnected||!modal.open)return;
+   sort=item.termId?'votes':'applied';
    navigate(item.termId?'suggestions':'applied');
    notify(message);
   };

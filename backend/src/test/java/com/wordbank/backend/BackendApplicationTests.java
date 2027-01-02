@@ -97,6 +97,9 @@ class BackendApplicationTests {
         mvc.perform(get(url).with(alice)).andExpect(jsonPath("$.items[0].promptText").value("로그인 버튼"));
         mvc.perform(post("/api/v1/prompts").with(alice).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(PROMPT)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void swaggerAndOpenApiArePublicInDevelopment() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("wordbank"))

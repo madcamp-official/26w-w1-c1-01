@@ -56,18 +56,20 @@ public class SuggestionService {
     public record Application(@NotBlank @Size(max = 64) String termId) {}
     public record Entry(long id, String nickname, String kind, String title, String details,
                         Instant createdAt, long views, long votes, boolean mine, boolean voted,
-                        String termId, String termName, Instant appliedAt, long revision) {}
+                        String termId, String termName, Instant appliedAt, long revision, boolean unread) {}
     public record Board(List<Entry> items, long openCount, long appliedCount, int pageSize,
                         boolean canApply, String nickname) {}
 
     private static final String SELECT_ENTRY = """
             SELECT s.id, s.nickname, s.kind, s.title, %s AS details, s.created_at, s.view_count,
+                   s.user_id = :viewer AND n.suggestion_id IS NOT NULL AS unread,
                    s.user_id = :viewer AS mine, t.slug, t.korean_name, s.applied_at, COALESCE(r.revision, 0) AS revision,
                    (SELECT COUNT(*) FROM suggestion_votes v WHERE v.suggestion_id = s.id) AS vote_count,
                    EXISTS (SELECT 1 FROM suggestion_votes v WHERE v.suggestion_id = s.id AND v.user_id = :viewer) AS voted
             """;
     private static final String FROM = """
              FROM suggestions s LEFT JOIN terms t ON s.applied_term_id = t.id
+             LEFT JOIN suggestion_notifications n ON n.suggestion_id = s.id
              LEFT JOIN suggestion_revisions r ON r.suggestion_id = s.id
             """;
     private static final RowMapper<Entry> ENTRY = (rs, row) -> {
@@ -76,7 +78,7 @@ public class SuggestionService {
                 rs.getString("title"), rs.getString("details"), rs.getTimestamp("created_at").toInstant(),
                 rs.getLong("view_count"), rs.getLong("vote_count"), rs.getBoolean("mine"),
                 rs.getBoolean("voted"), rs.getString("slug"), rs.getString("korean_name"),
-                applied == null ? null : applied.toInstant(), rs.getLong("revision"));
+                applied == null ? null : applied.toInstant(), rs.getLong("revision"), rs.getBoolean("unread"));
     };
 
     private boolean canApply(OAuth2User principal) {
@@ -173,6 +175,12 @@ public class SuggestionService {
     @Transactional
     public Entry view(long id, Long viewer) {
         jdbc.update("UPDATE suggestions SET view_count = view_count + 1 WHERE id = ?", id);
+        if (viewer != null) {
+            jdbc.update("""
+                    DELETE FROM suggestion_notifications WHERE suggestion_id = ?
+                    AND EXISTS (SELECT 1 FROM suggestions WHERE id = ? AND user_id = ?)
+                    """, id, id, viewer);
+        }
         return entry(id, viewer);
     }
 
@@ -243,10 +251,12 @@ public class SuggestionService {
         if ((termId == null) == (current.termId() == null)) throw new ResponseStatusException(HttpStatus.CONFLICT);
         advance(current, revision);
         if (termId == null) {
+            jdbc.update("DELETE FROM suggestion_notifications WHERE suggestion_id = ?", id);
             jdbc.update("UPDATE suggestions SET applied_term_id = NULL, applied_at = NULL WHERE id = ?", id);
         } else {
             jdbc.update("UPDATE suggestions SET applied_term_id = ?, applied_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
                     catalog.termId(termId), id);
+            jdbc.update("INSERT INTO suggestion_notifications (suggestion_id) VALUES (?)", id);
         }
     }
 }

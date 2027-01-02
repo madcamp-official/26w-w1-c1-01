@@ -299,6 +299,7 @@ async function checkSuggestions(app,find,check) {
   const items = [post];
   let admin = false, query, retryId, finishWrite;
   app.api = async (path,method,body) => {
+    if (path === '/users/me/suggestion-notifications') return 0;
     if (path.startsWith('/suggestions?')) {
       query = new URLSearchParams(path.split('?')[1]);
       const applied = items.filter(item => item.termId);

@@ -29,6 +29,10 @@ const suggestions = (() => {
   window.addEventListener('beforeunload',event=>{
    if(modal.open&&dirty()){event.preventDefault();event.returnValue=''}
   });
+  $('#applicationNotice').onclick=showApplied;
+  updateNotice();
+  window.addEventListener('focus',refreshNotice);
+  window.setInterval(()=>{if(!document.hidden)refreshNotice()},60000);
   $('#newSuggestion').onclick=()=>currentUser?compose():login();
   $('#boardSearch').onsubmit=event=>{
    event.preventDefault();
@@ -49,6 +53,38 @@ const suggestions = (() => {
    render(index+(i?1:-1));
    $('.board-controls').scrollIntoView();
   });
+ }
+
+ function showApplied(){
+  closeAccountDialog();
+  mine=true;q='';sort='applied';
+  navigate('applied');
+ }
+
+ let noticeRequest=0;
+ async function refreshNotice(){
+  const user=currentUser,ticket=++noticeRequest;
+  if(!user){updateNotice();return}
+  try{
+   const count=await api('/users/me/suggestion-notifications');
+   if(user!==currentUser||ticket!==noticeRequest)return;
+   user.unreadSuggestions=count;
+   updateNotice();
+  }catch{ /* Keep the last successful count while offline. */ }
+ }
+
+ function updateNotice(){
+  const count=currentUser?.unreadSuggestions||0;
+  const nav=$('nav [data-page=suggestions]');
+  const notice=$('#applicationNotice');
+  const link=$('#accountApplications');
+  const label=`새로 반영된 내 건의 ${count}건`;
+  nav.setAttribute('aria-label',count?'건의함, '+label:'건의함');
+  if(count)nav.dataset.unread=count>99?'99+':count;
+  else delete nav.dataset.unread;
+  notice.hidden=!count;
+  notice.textContent=label+' · 글을 열어 확인하세요 →';
+  if(link)link.textContent=count?label+' 보기':'반영된 내 건의 보기';
  }
 
  function login(){
@@ -82,6 +118,7 @@ const suggestions = (() => {
    if(mine)query.set('mine','true');
    const result=await api('/suggestions?'+query);
    if(ticket!==request||board.hidden)return;
+   refreshNotice();
    canApply=result.canApply;
    nickname=result.nickname;
    if(currentUser)currentUser.suggestionNickname=nickname;
@@ -123,6 +160,7 @@ const suggestions = (() => {
 
  function meta(item){
   return `<span class="suggestion-meta"><b>${escapeHtml(item.nickname)}</b>${item.mine?'<em>내 건의</em>':''}
+   ${item.unread?'<em class="new-application">새 반영</em>':''}
    <time datetime="${escapeHtml(item.createdAt)}">${date.format(new Date(item.createdAt))}</time>
    ${item.appliedAt?'<span>'+date.format(new Date(item.appliedAt))+' 반영</span>':''}
    <span>${icon('eye',16)} 조회 ${item.views}</span></span>`;
@@ -263,6 +301,7 @@ const suggestions = (() => {
    // Only opening a post counts as a view. Sorting and voting never call this endpoint.
    const item=await (count?api('/suggestions/'+id+'/views','POST'):api('/suggestions/'+id));
    updateRow(item);
+   if(item.mine&&item.termId)refreshNotice();
    if(!modal.open||!body.isConnected)return;
    $('.suggestion-error',modal).textContent=message;
    body.innerHTML=`<div class="suggestion-head">${kind(item)}<strong>${escapeHtml(item.title)}</strong></div>
@@ -324,6 +363,10 @@ const suggestions = (() => {
    <small>다음 건의부터 자동으로 채워져요. 이미 올린 글과 블록의 이름은 그대로예요.</small>
    <div role="status"></div>
   </form>`);
+  $('#nicknameForm',dialog).insertAdjacentHTML('beforebegin','<button class="account-action" id="accountApplications"></button>');
+  $('#accountApplications',dialog).onclick=showApplied;
+  updateNotice();
+  refreshNotice();
   const form=$('#nicknameForm',dialog),input=form.elements.nickname;
   input.value=currentUser.suggestionNickname??nickname;
   nicknameField(input);

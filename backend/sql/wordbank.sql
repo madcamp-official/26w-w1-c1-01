@@ -122,3 +122,9 @@ CREATE TABLE IF NOT EXISTS `suggestion_profiles` (
   `nickname` varchar(40) NOT NULL,
   FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 );
+
+-- 글이 반영될 때 만들고 작성자가 확인하거나 반영이 취소되면 지운다.
+CREATE TABLE IF NOT EXISTS `suggestion_notifications` (
+  `suggestion_id` bigint PRIMARY KEY,
+  FOREIGN KEY (`suggestion_id`) REFERENCES `suggestions` (`id`) ON DELETE CASCADE
+);

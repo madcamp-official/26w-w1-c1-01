@@ -22,6 +22,11 @@ public class UserController {
     private final UserService users;
     private final SuggestionProfile profiles;
 
+    @GetMapping("/users/me/suggestion-notifications")
+    public long notifications(@AuthenticationPrincipal OAuth2User principal) {
+        return profiles.unread(users.idOf(principal));
+    }
+
     @PutMapping("/users/me/suggestion-nickname")
     public SuggestionProfile.Nickname updateNickname(@AuthenticationPrincipal OAuth2User principal,
                                                      @Valid @RequestBody SuggestionProfile.Nickname input) {
@@ -40,6 +45,7 @@ public class UserController {
         long userId = users.idOf(principal);
         return ResponseEntity.ok(Map.of(
                 "accountId", userId,
+                "unreadSuggestions", profiles.unread(userId),
                 "suggestionNickname", profiles.nickname(userId),
                 "name", String.valueOf(attributes.getOrDefault("name", "")),
                 "email", String.valueOf(attributes.getOrDefault("email", "")),

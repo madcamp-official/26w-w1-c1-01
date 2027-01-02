@@ -30,6 +30,13 @@ public class SuggestionProfile {
                 """, String.class, userId, userId);
     }
 
+    public long unread(long userId) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM suggestion_notifications n
+                JOIN suggestions s ON s.id = n.suggestion_id WHERE s.user_id = ?
+                """, Long.class, userId);
+    }
+
     public void save(long userId, Nickname input) {
         jdbc.update("""
                 INSERT INTO suggestion_profiles (user_id, nickname) VALUES (?, ?)

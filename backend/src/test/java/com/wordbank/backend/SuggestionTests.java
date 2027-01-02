@@ -233,6 +233,29 @@ class SuggestionTests {
     }
 
     @Test
+    void onlyOpeningYourOwnAppliedPostClearsItsNotification() throws Exception {
+        int post = create(INPUT);
+        String path = BOARD + "/" + post;
+        String notices = "/api/v1/users/me/suggestion-notifications";
+        mvc.perform(get(notices)).andExpect(status().isUnauthorized());
+        for (int revision : new int[]{0, 2}) {
+            mvc.perform(put(path + "/application?revision=" + revision).with(admin).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content(LINK)).andExpect(status().isNoContent());
+            mvc.perform(get(notices).with(voter)).andExpect(content().string("0"));
+            mvc.perform(post(path + "/views").with(voter).with(csrf())).andExpect(jsonPath("$.unread").value(false));
+            mvc.perform(get(path).with(author)).andExpect(jsonPath("$.unread").value(true));
+            mvc.perform(get(notices).with(author)).andExpect(content().string("1"));
+            if (revision == 0) {
+                mvc.perform(post(path + "/views").with(author).with(csrf())).andExpect(jsonPath("$.unread").value(false));
+                mvc.perform(get(notices).with(author)).andExpect(content().string("0"));
+            }
+            mvc.perform(delete(path + "/application?revision=" + (revision + 1)).with(admin).with(csrf()))
+                    .andExpect(status().isNoContent());
+            mvc.perform(get(notices).with(author)).andExpect(content().string("0"));
+        }
+    }
+
+    @Test
     void onlyAuthorMayChangeTheCurrentOpenVersion() throws Exception {
         int post = create(INPUT);
         String path = BOARD + "/" + post;

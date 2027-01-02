@@ -1,0 +1,60 @@
+package com.wordbank.backend.suggestion;
+
+import com.wordbank.backend.user.UserService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/suggestions")
+@RequiredArgsConstructor
+public class SuggestionController {
+    private final SuggestionService suggestions;
+    private final UserService users;
+
+    @GetMapping
+    public SuggestionService.Board list(@AuthenticationPrincipal OAuth2User principal,
+                                         @RequestParam(defaultValue = "open") String status,
+                                         @RequestParam(defaultValue = "votes") String sort,
+                                         @RequestParam(defaultValue = "0") int page) {
+        return suggestions.list(principal == null ? null : users.idOf(principal), principal, status, sort, page);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public SuggestionService.Entry create(@AuthenticationPrincipal OAuth2User principal,
+                                          @Valid @RequestBody SuggestionService.Input input) {
+        return suggestions.create(users.idOf(principal), input);
+    }
+
+    @PostMapping("/{id}/views")
+    public SuggestionService.Entry view(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id) {
+        return suggestions.view(id, principal == null ? null : users.idOf(principal));
+    }
+
+    @PutMapping("/{id}/vote")
+    public SuggestionService.Entry vote(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id) {
+        return suggestions.vote(id, users.idOf(principal), true);
+    }
+
+    @DeleteMapping("/{id}/vote")
+    public SuggestionService.Entry unvote(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id) {
+        return suggestions.vote(id, users.idOf(principal), false);
+    }
+
+    @PutMapping("/{id}/application")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void apply(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id,
+                      @Valid @RequestBody SuggestionService.Application input) {
+        suggestions.apply(id, principal, input.termId());
+    }
+
+    @DeleteMapping("/{id}/application")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reopen(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id) {
+        suggestions.apply(id, principal, null);
+    }
+}

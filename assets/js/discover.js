@@ -397,8 +397,9 @@ function discoverList(more=false){
  $('#clearLook').hidden=!discovery().value;
  $$('#ideas button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===q));
  if(!list.length){
-  grid.innerHTML='<div class="empty"><b>비슷한 용어를 찾지 못했어요.</b><p>“유리”, “빛 번짐”, “옆으로 넘기는 사진”처럼 짧게 적어 보세요.</p><button class="play mint">전체 용어 보기</button></div>';
+  grid.innerHTML='<div class="empty"><b>비슷한 용어를 찾지 못했어요.</b><p>“유리”, “빛 번짐”, “옆으로 넘기는 사진”처럼 짧게 적어 보세요.</p><button class="play mint">전체 용어 보기</button><button class="play to-board">건의함 가기</button></div>';
   $('.empty button').onclick=()=>searchFor('');
+  $('.to-board').onclick=()=>navigate('suggestions');
  }
  updatePicks();
 }

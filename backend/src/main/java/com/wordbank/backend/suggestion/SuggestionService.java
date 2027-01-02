@@ -1,0 +1,162 @@
+package com.wordbank.backend.suggestion;
+
+import com.wordbank.backend.catalog.CatalogRepository;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class SuggestionService {
+    private static final int PAGE_SIZE = 15;
+    private final JdbcTemplate jdbc;
+    private final CatalogRepository catalog;
+    private final List<String> admins;
+
+    public SuggestionService(JdbcTemplate jdbc, CatalogRepository catalog,
+                             @Value("${app.suggestion-admin-emails}") String adminEmails) {
+        this.jdbc = jdbc;
+        this.catalog = catalog;
+        this.admins = Arrays.stream(adminEmails.split(",")).map(String::strip)
+                .filter(email -> !email.isEmpty()).toList();
+    }
+
+    public record Input(@NotBlank @Size(max = 20) String nickname,
+                        @NotBlank @Pattern(regexp = "term|meaning") String kind,
+                        @NotBlank @Size(max = 100) String title,
+                        @Size(max = 2000) String details) {}
+    public record Application(@NotBlank @Size(max = 64) String termId) {}
+    public record Entry(long id, String nickname, String kind, String title, String details,
+                        Instant createdAt, long views, long votes, boolean mine, boolean voted,
+                        String termId, String termName, Instant appliedAt) {}
+    public record Board(List<Entry> items, long openCount, long appliedCount, int pageSize,
+                        boolean canApply, String nickname) {}
+
+    private static final String SELECT_ENTRY = """
+            SELECT s.id, s.nickname, s.kind, s.title, s.details, s.created_at, s.view_count,
+                   s.user_id = ? AS mine, t.slug, t.korean_name, s.applied_at,
+                   (SELECT COUNT(*) FROM suggestion_votes v WHERE v.suggestion_id = s.id) AS vote_count,
+                   EXISTS (SELECT 1 FROM suggestion_votes v WHERE v.suggestion_id = s.id AND v.user_id = ?) AS voted
+            FROM suggestions s LEFT JOIN terms t ON s.applied_term_id = t.id
+            """;
+    private static final RowMapper<Entry> ENTRY = (rs, row) -> {
+        var applied = rs.getTimestamp("applied_at");
+        return new Entry(rs.getLong("id"), rs.getString("nickname"), rs.getString("kind"),
+                rs.getString("title"), rs.getString("details"), rs.getTimestamp("created_at").toInstant(),
+                rs.getLong("view_count"), rs.getLong("vote_count"), rs.getBoolean("mine"),
+                rs.getBoolean("voted"), rs.getString("slug"), rs.getString("korean_name"),
+                applied == null ? null : applied.toInstant());
+    };
+
+    private boolean canApply(OAuth2User principal) {
+        if (principal == null || !Boolean.TRUE.equals(principal.getAttribute("email_verified"))) return false;
+        String email = principal.getAttribute("email");
+        return admins.stream().anyMatch(admin -> admin.equalsIgnoreCase(email));
+    }
+
+    @Transactional(readOnly = true)
+    public Board list(Long viewer, OAuth2User principal, String status, String sort, int page) {
+        String filter = switch (status) {
+            case "open" -> "IS NULL";
+            case "applied" -> "IS NOT NULL";
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        };
+        String order = switch (sort) {
+            case "votes" -> "vote_count DESC, ";
+            case "views" -> "s.view_count DESC, ";
+            case "latest" -> "";
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        };
+        if (page < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+
+        var items = jdbc.query(SELECT_ENTRY + " WHERE s.applied_term_id " + filter
+                        + " ORDER BY " + order + "s.created_at DESC, s.id DESC LIMIT ? OFFSET ?",
+                ENTRY, viewer, viewer, PAGE_SIZE, (long) page * PAGE_SIZE);
+        String nickname = viewer == null ? "" : jdbc.queryForList(
+                "SELECT nickname FROM suggestions WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+                String.class, viewer).stream().findFirst().orElse("");
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) - COUNT(applied_term_id), COUNT(applied_term_id) FROM suggestions
+                """, (rs, row) -> new Board(items, rs.getLong(1), rs.getLong(2), PAGE_SIZE,
+                canApply(principal), nickname));
+    }
+
+    @Transactional
+    public Entry create(long userId, Input input) {
+        var key = new GeneratedKeyHolder();
+        jdbc.update(connection -> {
+            var statement = connection.prepareStatement("""
+                    INSERT INTO suggestions (user_id, nickname, kind, title, details) VALUES (?, ?, ?, ?, ?)
+                    """, new String[]{"id"});
+            statement.setLong(1, userId);
+            statement.setString(2, input.nickname().strip());
+            statement.setString(3, input.kind());
+            statement.setString(4, input.title().strip());
+            statement.setString(5, input.details() == null ? "" : input.details().strip());
+            return statement;
+        }, key);
+        return entry(key.getKey().longValue(), userId);
+    }
+
+    private Entry entry(long id, Long viewer) {
+        return jdbc.query(SELECT_ENTRY + " WHERE s.id = ?", ENTRY, viewer, viewer, id).stream()
+                .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    @Transactional
+    public Entry view(long id, Long viewer) {
+        jdbc.update("UPDATE suggestions SET view_count = view_count + 1 WHERE id = ?", id);
+        return entry(id, viewer);
+    }
+
+    // 추천과 반영이 동시에 들어와도 반영이 끝난 글의 추천 수는 바뀌지 않는다.
+    private void lock(long id) {
+        if (jdbc.queryForList("SELECT id FROM suggestions WHERE id = ? FOR UPDATE", Long.class, id).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
+    @Transactional
+    public Entry vote(long id, long userId, boolean recommend) {
+        lock(id);
+        var suggestion = entry(id, userId);
+        if (suggestion.mine()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (suggestion.termId() != null) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        if (suggestion.voted() == recommend) return suggestion;
+        if (recommend) {
+            jdbc.update("INSERT INTO suggestion_votes (suggestion_id, user_id) VALUES (?, ?)", id, userId);
+        } else {
+            jdbc.update("DELETE FROM suggestion_votes WHERE suggestion_id = ? AND user_id = ?", id, userId);
+        }
+        return entry(id, userId);
+    }
+
+    @Transactional
+    public void apply(long id, OAuth2User principal, String termId) {
+        if (!canApply(principal)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        lock(id);
+        if (termId == null) {
+            jdbc.update("UPDATE suggestions SET applied_term_id = NULL, applied_at = NULL WHERE id = ?", id);
+            return;
+        }
+        long term = catalog.termId(termId);
+        int added = jdbc.update("""
+                UPDATE suggestions SET applied_term_id = ?, applied_at = CURRENT_TIMESTAMP(6)
+                WHERE id = ? AND applied_term_id IS NULL
+                """, term, id);
+        if (added == 0 && !termId.equals(entry(id, null).termId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+    }
+}

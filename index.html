@@ -9,16 +9,18 @@
 <link rel="stylesheet" href="assets/css/style.css?v=2">
 <link rel="stylesheet" href="assets/css/game.css">
 <link rel="stylesheet" href="assets/css/discover.css?v=9">
-<script src="assets/js/api.js?v=2" defer></script>
+<link rel="stylesheet" href="assets/css/suggestions.css">
+<script src="assets/js/api.js?v=3" defer></script>
 <script src="assets/js/game.js" defer></script>
 <script src="assets/js/examples.js?v=5" defer></script>
-<script src="assets/js/discover.js?v=7" defer></script>
-<script src="assets/js/app.js?v=3" defer></script>
+<script src="assets/js/discover.js?v=8" defer></script>
+<script src="assets/js/suggestions.js" defer></script>
+<script src="assets/js/app.js?v=4" defer></script>
 </head>
 <body>
 <header><div class="wrap bar">
 <a class="brand" href="#home"><img src="assets/images/mark.svg" width="42" height="42" alt="">용어블록</a>
-<nav aria-label="분야"></nav>
+<nav aria-label="주요 메뉴"></nav>
 <div class="tools">
 <button id="search" aria-label="용어 검색"><i data-icon="search"></i></button>
 <button id="saved" aria-label="북마크"><i data-icon="bookmark"></i><span>북마크</span></button>
@@ -39,6 +41,7 @@
 </section>
 <main class="wrap">
 <div id="syncError" role="alert" hidden><span></span><button>다시 불러오기</button></div>
+<div id="catalogView">
 <div class="hero">
 <div><h1></h1><p id="intro"></p>
 <div class="lookbar"><i data-icon="search"></i><input id="look" type="text" aria-label="모습이나 용어 검색" maxlength="120" autocomplete="off" placeholder="예) 누르면 물결이 퍼지는 버튼"><button id="clearLook" aria-label="검색 지우기" data-icon="close" hidden></button><kbd>/</kbd></div></div>
@@ -51,8 +54,35 @@
 </div>
 <section class="grid" aria-label="용어 체험"></section>
 <button id="more" hidden>더 보기</button>
+</div>
+<section id="suggestionBoard" aria-labelledby="boardTitle" hidden>
+  <div class="board-intro">
+    <div>
+      <h1 id="boardTitle">용어 <strong>건의함</strong></h1>
+      <p>용어 이름이나 원하는 동작을 알려 주세요. 반영된 블록에 닉네임이 표시돼요.</p>
+    </div>
+    <button class="play mint" id="newSuggestion"><i data-icon="pencil"></i>건의하기</button>
+  </div>
+  <div class="board-controls">
+    <div id="boardTabs" role="group" aria-label="건의 게시판">
+      <button data-page="suggestions">건의 게시판 <span></span></button>
+      <button data-page="applied">반영된 건의 <span></span></button>
+    </div>
+    <div id="boardSort" role="group" aria-label="건의 정렬">
+      <button data-sort="votes">추천순</button>
+      <button data-sort="views">조회순</button>
+      <button data-sort="latest">최신순</button>
+    </div>
+  </div>
+  <div id="boardStatus" role="status"></div>
+  <ul id="suggestionList" aria-label="건의 목록"></ul>
+  <div id="boardPager" hidden>
+    <button>이전</button><span></span><button>다음</button>
+  </div>
+</section>
 <footer><span>용어블록</span><button id="reset">체험 기록 초기화</button></footer>
 </main>
+<dialog id="suggestionDialog" aria-labelledby="suggestionTitle"></dialog>
 <dialog id="writer" aria-labelledby="writerTitle"></dialog>
 <dialog id="popup"></dialog>
 <dialog id="accountDialog" aria-labelledby="accountTitle"></dialog>

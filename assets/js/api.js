@@ -126,7 +126,7 @@ async function reconcileSession() {
   $('#syncError').hidden = true;
   if (!account) loadGuest();
   suggestions.sessionChanged(previous);
-  if (previous) resetPromptWorkspace();
+  promptSessionChanged(previous);
   if (!$('#catalogView').hidden) renderGrid();
   if (account) loadRecords(account).then(() => {
     if (!$('#catalogView').hidden && currentUser === account) renderGrid();
@@ -145,26 +145,23 @@ function watchSession() {
 }
 
 function signIn(input,write=false) {
-  if (picks.size) {
-    const draft = input ?? {title:draftTitle, content:currentDraftText(), items:promptItems(picks)};
-    try {
-      sessionStorage.setItem('pending-prompt', JSON.stringify(draft));
-    } catch {
-      if (!window.confirm('브라우저에 초안을 임시 보관할 수 없어요. 작성한 내용을 지우고 로그인할까요?')) return;
-    }
-    updatePromptWarning(false);
-  }
+  const prompt = promptLoginState(input);
+  const board = suggestions.loginState(write);
   try {
+    sessionStorage.removeItem('pending-prompt');
+    sessionStorage.removeItem('pending-board');
     sessionStorage.setItem('wordbank-sign-in','1');
-    const pending = suggestions.loginState(write);
-    if (pending) sessionStorage.setItem('pending-board',JSON.stringify(pending));
-    else sessionStorage.removeItem('pending-board');
+    if (prompt) sessionStorage.setItem('pending-prompt',JSON.stringify(prompt));
+    if (board) sessionStorage.setItem('pending-board',JSON.stringify(board));
   } catch {
-    if (!window.confirm('건의 화면과 초안을 임시 보관할 수 없어요. 그래도 로그인할까요?')) {
-      updatePromptWarning();
-      return;
-    }
+    try {
+      sessionStorage.removeItem('pending-prompt');
+      sessionStorage.removeItem('pending-board');
+      sessionStorage.removeItem('wordbank-sign-in');
+    } catch {}
+    if ((prompt || board) && !window.confirm('작성 중인 내용을 임시 보관할 수 없어요. 내용을 지우고 로그인할까요?')) return;
   }
+  updatePromptWarning(false);
   location.href = API_ORIGIN+'/oauth2/authorization/google';
 }
 

@@ -175,7 +175,7 @@ async function checkPage(width) {
       if (path === '/prompts/40') return {...entries[39],content:'저장한 문장',items};
       return {'/users/me':{accountId:1,name:'테스트'}, '/bookmarks':[], '/progress':[]}[path];
     };
-    app.sessionStorage.setItem('pending-prompt',JSON.stringify({title:'로그인',content:'직접 작성한 문장',items}));
+    app.sessionStorage.setItem('pending-prompt',JSON.stringify({accountId:null,draft:{title:'로그인',content:'직접 작성한 문장',items}}));
     await app.loadAccount();
     app.resumePrompt();
     check(find('#writer').open && find('#promptName').value === '로그인' && find('#draft').value === '직접 작성한 문장'
@@ -298,7 +298,16 @@ async function checkAccountChange(app,find,check,items) {
   find('#suggestionDialog').close();
   app.navigate('ui');
   let account = {accountId:1,name:'첫 계정'};
-  app.api = async path => {
+  const updates = [];
+  app.api = async (path,method,body) => {
+    if (method === 'PUT') {
+      if (!account) {
+        await app.checkSession();
+        throw Object.assign(Error('expired'),{status:401});
+      }
+      updates.push({path,body});
+      return;
+    }
     if (path === '/users/me') {
       if (!account) throw Object.assign(Error('signed out'),{status:401});
       return account;
@@ -329,6 +338,50 @@ async function checkAccountChange(app,find,check,items) {
   await app.checkSession();
   check(find('#termPicker').hidden && !find('#termPicker strong').textContent
     && find('#pickedCount').textContent === '0','계정 전환 시 용어 추가 중인 제목과 선택 삭제');
+
+  const edit = () => {
+    app.openWriter(null,null,{id:40,title:'저장본',content:'원래 내용',items});
+    find('#promptName').value = '수정 중인 이름';
+    find('#promptName').dispatchEvent(new Event('input'));
+    find('#draft').value = '만료 직전 수정';
+    find('#draft').dispatchEvent(new Event('input'));
+    find('#writer .basket button').click();
+  };
+  edit();
+  account = null;
+  await find('.save-prompt').onclick();
+  check(!find('#writer').open && !find('#draft') && find('#accountDialog').open
+    && find('#accountDialog p').textContent.includes('같은 계정'), '저장 중 인증 만료 안내와 편집 내용 숨김');
+  const pending = app.promptLoginState();
+  check(pending.accountId === 3 && pending.edit.id === 40 && !app.sessionStorage.getItem('pending-prompt'),
+    '재로그인 전에는 저장본 편집 내용을 메모리에만 보관');
+  find('#accountDialog').close();
+  app.sessionStorage.setItem('pending-prompt', JSON.stringify(pending));
+  account = {accountId:3,name:'세 번째 계정'};
+  await app.loadAccount();
+  app.resumePrompt();
+  check(!updates.length && find('#writer').open && find('#promptName').value === '수정 중인 이름'
+    && find('#draft').value === '만료 직전 수정' && app.hasUnsavedPrompt()
+    && !app.sessionStorage.getItem('pending-prompt'), '같은 계정 재로그인 후 일회성 복원과 자동 저장 방지');
+  await find('.save-prompt').onclick();
+  check(updates.length === 1 && updates[0].path === '/prompts/40'
+    && updates[0].body.items.map(item=>item.termId).join() === 'glass', '복원 후 원래 저장본에 변경된 용어 순서 저장');
+
+  edit();
+  find('.add-terms').click();
+  find('#term-button .pick').click();
+  account = null;
+  await app.checkSession();
+  account = {accountId:3,name:'세 번째 계정'};
+  await app.checkSession();
+  check(find('#writer').open && find('#draft').value.startsWith('만료 직전 수정')
+    && find('#writer .basket button:nth-child(2)').textContent.includes('버튼'), '용어 추가 중 세션 만료 후 같은 계정으로 복원');
+  account = null;
+  await app.checkSession();
+  account = {accountId:4,name:'네 번째 계정'};
+  await app.checkSession();
+  check(!find('#writer').open && !find('#draft') && !app.hasUnsavedPrompt()
+    && !app.promptLoginState(), '다른 계정으로 로그인하면 복원 데이터 폐기');
 }
 
 async function checkSuggestions(app,find,check) {
@@ -492,7 +545,7 @@ async function run() {
   const result = document.querySelector('#result');
   try {
     for (const width of [1280, 390]) await checkPage(width);
-    result.textContent = 'PASS 1280px / 390px · 건의 작성·조회·추천·반영·블록 연결, 북마크 위치 유지, 편집 닫기·목록 복귀, 용어 추가·취소·수정 저장, 초안 분리·복원, 새로고침 경고, 전체 지우기·목록 스크롤, 검색 및 예시';
+    result.textContent = 'PASS 1280px / 390px · 계정 전환과 세션 만료 복구, 건의 작성·조회·추천·반영·블록 연결, 북마크 위치 유지, 편집 닫기·목록 복귀, 용어 추가·취소·수정 저장, 초안 분리·복원, 새로고침 경고, 전체 지우기·목록 스크롤, 검색 및 예시';
   } catch (error) {
     result.textContent = 'FAIL ' + error.message;
   }

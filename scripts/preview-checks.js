@@ -173,7 +173,7 @@ async function checkPage(width) {
       if (method) requests.push({path, method, body});
       if (path === '/prompts') return entries;
       if (path === '/prompts/40') return {...entries[39],content:'저장한 문장',items};
-      return {'/users/me':{name:'테스트'}, '/bookmarks':[], '/progress':[]}[path];
+      return {'/users/me':{accountId:1,name:'테스트'}, '/bookmarks':[], '/progress':[]}[path];
     };
     app.sessionStorage.setItem('pending-prompt',JSON.stringify({title:'로그인',content:'직접 작성한 문장',items}));
     await app.loadAccount();
@@ -288,9 +288,47 @@ async function checkPage(width) {
       && page.querySelectorAll('#writer .basket button').length === 1, '용어 추가 후에도 별도 초안 유지');
     find('#writer').close();
     await checkSuggestions(app,find,check);
+    await checkAccountChange(app,find,check,items);
   } finally {
     frame.remove();
   }
+}
+
+async function checkAccountChange(app,find,check,items) {
+  find('#suggestionDialog').close();
+  app.navigate('ui');
+  let account = {accountId:1,name:'첫 계정'};
+  app.api = async path => {
+    if (path === '/users/me') {
+      if (!account) throw Object.assign(Error('signed out'),{status:401});
+      return account;
+    }
+    if (path === '/prompts') return [];
+    if (path === '/users/me/suggestion-notifications') return 0;
+    return [];
+  };
+  find('#mine').click();
+  check(find('#draft').value === '초안 본문','첫 계정의 프롬프트 확인');
+  await find('.save-prompt').onclick();
+  account = null;
+  await app.checkSession();
+  check(!find('#writer').open && !find('#draft') && find('#pickedCount').textContent === '0',
+    '다른 탭 로그아웃 시 편집창과 담은 용어 초기화');
+  find('#mine').click();
+  check(!find('#draft') && !find('#promptName'),'로그아웃 후 비로그인 화면에 이전 계정 내용 없음');
+  find('#writer').close();
+  account = {accountId:2,name:'다른 계정'};
+  await app.checkSession();
+  find('#mine').click();
+  check(!find('#draft') && !find('#promptName') && !app.sessionStorage.getItem('pending-prompt'),
+    '계정 전환 시 저장한 프롬프트가 새 계정에 남지 않음');
+  find('#writer').close();
+  app.openWriter(null,null,{id:40,title:'비공개 제목',content:'본문',items});
+  find('.add-terms').click();
+  account = {accountId:3,name:'세 번째 계정'};
+  await app.checkSession();
+  check(find('#termPicker').hidden && !find('#termPicker strong').textContent
+    && find('#pickedCount').textContent === '0','계정 전환 시 용어 추가 중인 제목과 선택 삭제');
 }
 
 async function checkSuggestions(app,find,check) {

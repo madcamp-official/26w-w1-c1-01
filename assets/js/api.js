@@ -126,14 +126,7 @@ async function reconcileSession() {
   $('#syncError').hidden = true;
   if (!account) loadGuest();
   suggestions.sessionChanged(previous);
-  if (previous) {
-    $('#writer').close();
-    $('#writer').replaceChildren();
-    addingTerms = null;
-    $('#termPicker').hidden = true;
-    editorDirty = false;
-    updatePromptWarning();
-  }
+  if (previous) resetPromptWorkspace();
   if (!$('#catalogView').hidden) renderGrid();
   if (account) loadRecords(account).then(() => {
     if (!$('#catalogView').hidden && currentUser === account) renderGrid();
@@ -181,7 +174,7 @@ async function signOut() {
     await writes;
     await api('/auth/logout','POST');
     announceSession();
-    updatePromptWarning(false);
+    resetPromptWorkspace();
     location.reload();
   } catch {
     closeAccountDialog();

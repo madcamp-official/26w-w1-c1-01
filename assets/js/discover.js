@@ -52,6 +52,22 @@ const picks=new Map();
 let limit=12,edited=null,draftTitle='',draftSaved=false,editorDirty=false;
 // Keep additions to a saved prompt separate from both its edited text and the draft.
 let addingTerms=null;
+// Clear both the editor and the state used to reopen it, even when the board hides the catalog.
+function resetPromptWorkspace(){
+ for(const dialog of [$('#popup'),$('#writer')]){
+  dialog.close();
+  dialog.replaceChildren();
+ }
+ addingTerms=null;
+ $('#termPicker').hidden=true;
+ $('#termPicker strong').textContent='';
+ $('#termPicker span').textContent='';
+ editorDirty=false;
+ picks.clear();
+ picksChanged();
+ try{sessionStorage.removeItem('pending-prompt')}catch{}
+}
+
 function currentDraftText(){
  const source=[...picks.values()].join('\n\n');
  return edited?.source===source?edited.value:source;

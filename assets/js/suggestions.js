@@ -10,6 +10,8 @@ const suggestions = (() => {
  const search=document.querySelector('#boardSearch input');
  const myPosts=document.querySelector('#mySuggestions');
  let q='',mine=false,selected=null;
+ // Only changed votes are needed to reconstruct this tab's previous order on another page.
+ const deferredVotes=new Set();
  let sort='votes',index=0,request=0,nickname='',canApply=false;
 
  function init(){
@@ -46,6 +48,7 @@ const suggestions = (() => {
    navigate(button.dataset.page);
   });
   $$('#boardSort button').forEach(button=>button.onclick=()=>{
+   if(button.dataset.sort==='votes')deferredVotes.clear();
    sort=button.dataset.sort;
    render();
   });
@@ -101,6 +104,7 @@ const suggestions = (() => {
  }
 
  function sessionChanged(previous){
+  deferredVotes.clear();
   const id=selected;
   if(previous&&modal.open&&draftSnapshot){
    suspended={board:state(),draft:draftSnapshot()};
@@ -175,6 +179,7 @@ const suggestions = (() => {
   if(!list.children.length)status.textContent='건의를 불러오고 있어요.';
   try{
    const query=new URLSearchParams({status:applied?'applied':'open',sort,page:index});
+   if(!applied&&sort==='votes'&&deferredVotes.size)query.set('deferredVotes',[...deferredVotes].join(','));
    if(q)query.set('q',q);
    if(mine)query.set('mine','true');
    const result=await api('/suggestions?'+query);
@@ -265,8 +270,8 @@ const suggestions = (() => {
   else notify('건의가 변경되어 목록을 다시 불러왔어요.');
  }
 
- function voteButton(item,inModal=false){
-  const button=document.createElement('button');
+ function voteButton(item,inModal=false,button=document.createElement('button')){
+  button.removeAttribute('aria-busy');
   const closed=!!item.termId||item.mine;
   button.className='suggestion-vote';
   button.disabled=closed;
@@ -278,16 +283,17 @@ const suggestions = (() => {
    if(!currentUser){login();return}
    if(button.hasAttribute('aria-busy'))return;
    button.setAttribute('aria-busy','true');
+   const voter=currentUser;
    try{
     const updated=await api('/suggestions/'+item.id+'/vote',item.voted?'DELETE':'PUT');
-    if(inModal&&modal.open&&button.isConnected){
-     const replacement=voteButton(updated,true);
-     const restore=document.activeElement===button;
-     button.replaceWith(replacement);
-     if(restore)replacement.focus({preventScroll:true});
+    if(voter!==currentUser)return;
+    if(updated.voted!==item.voted&&!deferredVotes.delete(item.id))deferredVotes.add(item.id);
+    const inList=$(`li[data-id="${item.id}"] .suggestion-vote`,list);
+    if(inList)voteButton(updated,false,inList);
+    if(selected===item.id&&modal.open&&$('.suggestion-vote',modal)){
+     voteButton(updated,true,$('.suggestion-vote',modal));
      $('.suggestion-error',modal).textContent='';
     }
-    updateRow(updated);
     if(!inModal)notify(updated.voted?'추천했어요.':'추천을 취소했어요.');
    }catch(error){
     button.removeAttribute('aria-busy');

@@ -89,7 +89,7 @@ public class SuggestionService {
 
     @Transactional(readOnly = true)
     public Board list(Long viewer, OAuth2User principal, String status, String sort, int page,
-                      String query, boolean mine) {
+                      String query, boolean mine, List<Long> deferredVotes) {
         String filter = switch (status) {
             case "open" -> "IS NULL";
             case "applied" -> "IS NOT NULL";
@@ -117,9 +117,18 @@ public class SuggestionService {
                 """;
         var params = new MapSqlParameterSource("viewer", viewer).addValue("q", query.strip())
                 .addValue("limit", PAGE_SIZE).addValue("offset", (long) page * PAGE_SIZE);
-        var items = queries.query(SELECT_ENTRY.formatted("NULL") + where + " AND s.applied_term_id " + filter
-                        + " ORDER BY " + order + "s.created_at DESC, s.id DESC LIMIT :limit OFFSET :offset",
-                params, ENTRY);
+        String rows = SELECT_ENTRY.formatted("NULL") + where + " AND s.applied_term_id " + filter;
+        // Keep this reader's changes out of the ordering across pages. The displayed counts stay live.
+        if (viewer != null && sort.equals("votes") && status.equals("open") && !deferredVotes.isEmpty()) {
+            params.addValue("deferred", deferredVotes);
+            rows = "SELECT * FROM (" + rows + ") s";
+            order = """
+                    vote_count + CASE WHEN s.id IN (:deferred)
+                        THEN CASE WHEN voted THEN -1 ELSE 1 END ELSE 0 END DESC,
+                    """;
+        }
+        var items = queries.query(rows + " ORDER BY " + order
+                + "s.created_at DESC, s.id DESC LIMIT :limit OFFSET :offset", params, ENTRY);
         String nickname = viewer == null ? "" : profiles.nickname(viewer);
         return queries.queryForObject("SELECT COUNT(*) - COUNT(s.applied_term_id), COUNT(s.applied_term_id)"
                 + where, params, (rs, row) -> new Board(items, rs.getLong(1), rs.getLong(2), PAGE_SIZE,

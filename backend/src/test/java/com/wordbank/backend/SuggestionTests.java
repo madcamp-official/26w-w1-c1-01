@@ -202,6 +202,23 @@ class SuggestionTests {
     }
 
     @Test
+    void votesChangeImmediatelyButTheCurrentReaderCanKeepTheOriginalPages() throws Exception {
+        int first = create(INPUT);
+        for (int i = 0; i < 15; i++) create(INPUT);
+        String vote = BOARD + "/" + first + "/vote";
+        mvc.perform(put(vote).with(voter).with(csrf())).andExpect(status().isOk());
+        mvc.perform(board("page", "1", "deferredVotes", String.valueOf(first)).with(voter))
+                .andExpect(jsonPath("$.items[0].id").value(first)).andExpect(jsonPath("$.items[0].votes").value(1))
+                .andExpect(jsonPath("$.items[0].voted").value(true));
+        mvc.perform(board().with(voter)).andExpect(jsonPath("$.items[0].id").value(first));
+        mvc.perform(delete(vote).with(voter).with(csrf())).andExpect(status().isOk());
+        mvc.perform(board("deferredVotes", String.valueOf(first)).with(voter))
+                .andExpect(jsonPath("$.items[0].id").value(first)).andExpect(jsonPath("$.items[0].votes").value(0))
+                .andExpect(jsonPath("$.items[0].voted").value(false));
+        mvc.perform(board("page", "1").with(voter)).andExpect(jsonPath("$.items[0].id").value(first));
+    }
+
+    @Test
     void pagesUseTheSameOrderAndCounts() throws Exception {
         int first = create(INPUT);
         for (int i = 0; i < 15; i++) create(INPUT);

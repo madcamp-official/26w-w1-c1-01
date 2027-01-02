@@ -2,6 +2,7 @@ package com.wordbank.backend.suggestion;
 
 import com.wordbank.backend.user.UserService;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,9 +22,10 @@ public class SuggestionController {
                                          @RequestParam(defaultValue = "votes") String sort,
                                          @RequestParam(defaultValue = "0") int page,
                                          @RequestParam(defaultValue = "") String q,
-                                         @RequestParam(defaultValue = "false") boolean mine) {
+                                         @RequestParam(defaultValue = "false") boolean mine,
+                                         @RequestParam(defaultValue = "") List<Long> deferredVotes) {
         return suggestions.list(principal == null ? null : users.idOf(principal), principal,
-                status, sort, page, q, mine);
+                status, sort, page, q, mine, deferredVotes);
     }
 
     @PostMapping

@@ -379,12 +379,17 @@ async function checkSuggestions(app,find,check) {
   check(modal.open && post.views === 2 && !find('.suggestion-admin')
     && find('.suggestion-details').textContent === post.details && !find('.suggestion-details b'),
     '상세 조회와 일반 사용자 권한, 본문 텍스트 처리');
+  const originalRow = find('#suggestionList li');
+  const originalVote = find('#suggestionList .suggestion-vote');
+  const originalQuery = query;
   await click('#suggestionDialog .suggestion-vote');
   check(find('#suggestionList .suggestion-vote').getAttribute('aria-pressed') === 'true'
     && post.votes === 3 && post.views === 2, '상세 추천과 목록 동기화');
   modal.close();
   await click('#suggestionList .suggestion-vote');
   check(post.votes === 2 && !post.voted,'목록 추천 취소');
+  check(query === originalQuery && originalRow === find('#suggestionList li')
+    && originalVote === find('#suggestionList .suggestion-vote'), '추천과 취소 시 목록과 버튼 위치 고정');
   await click('#newSuggestion');
   await click('[data-kind="meaning"]');
   find('#suggestionDialog [name="title"]').value = '  눌렀을 때 반응하는 동작  ';

@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS `saved_prompt_items` (
 CREATE TABLE IF NOT EXISTS `suggestions` (
   `id` bigint PRIMARY KEY AUTO_INCREMENT,
   `user_id` bigint NOT NULL,
-  `nickname` varchar(20) NOT NULL,
+  `nickname` varchar(40) NOT NULL,
   `kind` varchar(10) NOT NULL CHECK (`kind` IN ('term', 'meaning')),
   `title` varchar(100) NOT NULL,
   `details` varchar(2000) NOT NULL,
@@ -98,4 +98,33 @@ CREATE TABLE IF NOT EXISTS `suggestion_votes` (
   PRIMARY KEY (`suggestion_id`, `user_id`),
   FOREIGN KEY (`suggestion_id`) REFERENCES `suggestions` (`id`) ON DELETE CASCADE,
   FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+);
+
+-- 등록 응답이 유실되어도 동일한 작성 요청으로 새 글을 만들지 않는다.
+CREATE TABLE IF NOT EXISTS `suggestion_requests` (
+  `user_id` bigint NOT NULL,
+  `request_id` varchar(36) NOT NULL,
+  `suggestion_id` bigint,
+  PRIMARY KEY (`user_id`, `request_id`),
+  FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`suggestion_id`) REFERENCES `suggestions` (`id`) ON DELETE SET NULL
+);
+
+-- 기존 글은 변경 이력이 없으므로 버전 0에서 시작한다.
+CREATE TABLE IF NOT EXISTS `suggestion_revisions` (
+  `suggestion_id` bigint PRIMARY KEY,
+  `revision` bigint NOT NULL,
+  FOREIGN KEY (`suggestion_id`) REFERENCES `suggestions` (`id`) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS `suggestion_profiles` (
+  `user_id` bigint PRIMARY KEY,
+  `nickname` varchar(40) NOT NULL,
+  FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+);
+
+-- 글이 반영될 때 만들고 작성자가 확인하거나 반영이 취소되면 지운다.
+CREATE TABLE IF NOT EXISTS `suggestion_notifications` (
+  `suggestion_id` bigint PRIMARY KEY,
+  FOREIGN KEY (`suggestion_id`) REFERENCES `suggestions` (`id`) ON DELETE CASCADE
 );

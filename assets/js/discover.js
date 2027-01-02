@@ -52,12 +52,31 @@ const picks=new Map();
 let limit=12,edited=null,draftTitle='',draftSaved=false,editorDirty=false;
 // Keep additions to a saved prompt separate from both its edited text and the draft.
 let addingTerms=null;
+let captureEditor=null, suspendedPrompt=null;
+
+// Clear both the editor and the state used to reopen it, even when the board hides the catalog.
+function resetPromptWorkspace(){
+ for(const dialog of [$('#popup'),$('#writer')]){
+  dialog.close();
+  dialog.replaceChildren();
+ }
+ captureEditor=null;
+ addingTerms=null;
+ $('#termPicker').hidden=true;
+ $('#termPicker strong').textContent='';
+ $('#termPicker span').textContent='';
+ editorDirty=false;
+ picks.clear();
+ picksChanged();
+ try{sessionStorage.removeItem('pending-prompt')}catch{}
+}
+
 function currentDraftText(){
  const source=[...picks.values()].join('\n\n');
  return edited?.source===source?edited.value:source;
 }
 function hasUnsavedPrompt(){
- return (picks.size>0&&!draftSaved)||editorDirty||!!(addingTerms?.dirty||addingTerms?.added.size);
+ return !!suspendedPrompt||(picks.size>0&&!draftSaved)||editorDirty||!!(addingTerms?.dirty||addingTerms?.added.size);
 }
 function warnBeforeLeaving(event){
  event.preventDefault();
@@ -98,18 +117,21 @@ function startAddingTerms(id,title,content,existing){
  else updatePicks();
  $('#termPicker .apply-terms').focus({preventScroll:true});
 }
-function finishAddingTerms(apply){
+function editedPromptWithTerms(apply){
  const {id,title,content,existing,added,dirty}=addingTerms;
- if(!apply)added.clear();
+ const extra=apply?promptItems(added):[];
+ return {
+  id,title,content:[content,...extra.map(item=>item.promptText)].filter(Boolean).join('\n\n'),
+  items:[...promptItems(existing),...extra],dirty:dirty||extra.length>0
+ };
+}
+function finishAddingTerms(apply){
+ const snapshot=editedPromptWithTerms(apply);
  addingTerms=null;
  $('#termPicker').hidden=true;
  $('#termPicker strong').textContent='';
  updatePicks();
- openWriter(null,null,{
-  id,title,content:[content,...added.values()].filter(Boolean).join('\n\n'),
-  items:[...promptItems(existing),...promptItems(added)],
-  dirty:dirty||added.size>0
- });
+ openWriter(null,null,snapshot);
  $('.add-terms').focus();
 }
 const discovery=()=>$('#look');
@@ -155,6 +177,7 @@ function promptButtons(t,card){
 }
 function writerFrame(title,dirty=false){
  const d=$('#writer');
+ captureEditor=null;
  editorDirty=dirty;
  d.onclose=()=>{if(!d.open){editorDirty=false;updatePromptWarning()}};
  updatePromptWarning();
@@ -215,6 +238,50 @@ async function showLibrary(message='',focusId){
  }catch{status.textContent='목록을 불러오지 못했어요. 다시 시도해 주세요.'}
 }
 
+function promptDraft(){
+ return {title:draftTitle,content:currentDraftText(),items:promptItems(picks)};
+}
+
+function promptLoginState(input){
+ if(picks.size)return {accountId:currentUser?.accountId??null,draft:input??promptDraft()};
+ return suspendedPrompt;
+}
+
+function promptSessionChanged(previous){
+ if(previous){
+  const draft=picks.size&&!draftSaved?promptDraft():null;
+  const edit=addingTerms?editedPromptWithTerms(true):
+   ($('#writer').open&&editorDirty?captureEditor?.():null);
+  suspendedPrompt=!currentUser&&previous.accountId&&(draft||edit?.dirty)
+   ?{accountId:previous.accountId,draft,edit}:null;
+  resetPromptWorkspace();
+  if(suspendedPrompt){
+   openAccountDialog();
+   $('#accountDialog p').textContent='로그인이 만료됐어요. 같은 계정으로 다시 로그인하면 이 탭에서 수정 중이던 프롬프트를 복원할 수 있어요.';
+  }
+ }else if(currentUser&&suspendedPrompt){
+  const pending=suspendedPrompt;
+  suspendedPrompt=null;
+  if(!picks.size)restorePrompt(pending);
+  updatePromptWarning();
+ }
+}
+
+function restorePrompt({accountId,draft,edit}){
+ if(accountId!==null&&accountId!==currentUser.accountId)return;
+ if(draft){
+  picks.clear();
+  for(const {termId,promptText} of draft.items)picks.set(termId,promptText);
+  draftTitle=draft.title;
+  edited={source:[...picks.values()].join('\n\n'),value:draft.content};
+  picksChanged();
+ }
+ if(edit){
+  openWriter(null,null,edit);
+  $('#writer .copy-status').textContent='수정 내용을 복원했어요. 확인한 뒤 저장해 주세요.';
+ }else if(draft&&page!=='suggestions'&&page!=='applied')openWriter();
+}
+
 // Consume the login handoff once. An ordinary reload always starts empty.
 function resumePrompt(){
  try{localStorage.removeItem('tb-picks')}catch{}
@@ -232,12 +299,8 @@ function resumePrompt(){
  }
  if(!currentUser||!input)return;
  try{
-  const draft=JSON.parse(input);
-  for(const {termId,promptText} of draft.items)picks.set(termId,promptText);
-  draftTitle=draft.title;
-  edited={source:[...picks.values()].join('\n\n'),value:draft.content};
-  picksChanged();
-  openWriter();
+  suspendedPrompt=null;
+  restorePrompt(JSON.parse(input));
  }catch{notify('작성 중인 문장을 불러오지 못했어요.')}
 }
 
@@ -326,6 +389,9 @@ function openWriter(t,card,snapshot){
    $('.basket',d).insertAdjacentHTML('beforeend','<button class="add-terms"><span aria-hidden="true">+</span>용어 추가</button>');
    $('.add-terms',d).onclick=()=>startAddingTerms(snapshot.id,name.value,draft.value,selection);
   }
+  if(snapshot?.id)captureEditor=()=>({
+   id:snapshot.id,title:name.value,content:draft.value,items:promptItems(selection),dirty:true
+  });
   const save=$('.save-prompt',d);
   save.onclick=async()=>{
    if(!currentUser){

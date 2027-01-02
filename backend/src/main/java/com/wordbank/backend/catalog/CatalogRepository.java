@@ -57,7 +57,8 @@ public class CatalogRepository {
         Map<Long, List<String>> credits = new LinkedHashMap<>();
         jdbc.query("""
                 SELECT applied_term_id, nickname FROM suggestions WHERE applied_term_id IS NOT NULL
-                ORDER BY applied_at, id
+                GROUP BY applied_term_id, user_id, nickname
+                ORDER BY MIN(applied_at), MIN(id)
                 """, rs -> {
             credits.computeIfAbsent(rs.getLong(1), key -> new ArrayList<>()).add(rs.getString(2));
         });

@@ -100,18 +100,34 @@ function popup(title,desc,ok,action){
  $('.confirm',dialog).lastElementChild.onclick=()=>{dialog.close();action?.()};
  dialog.showModal();
 }
+function showCredits(card,t){
+ $('.term-credit',card)?.remove();
+ if(t.suggestedBy?.length){
+  const credit=document.createElement('div');
+  credit.className='term-credit';
+  credit.innerHTML=icon('suggestions',16);
+  const names=new Map();
+  for(const name of t.suggestedBy)names.set(name,(names.get(name)||0)+1);
+  credit.append('건의 · '+[...names].map(([name,n])=>n>1?`${name} (${n}명)`:name).join(', '));
+  $('.copy',card).append(credit);
+ }
+}
+async function refreshCredits(){
+ try{
+  const latest=await api('/terms');
+  setCatalogTerms(latest);
+  for(const t of terms){
+   const card=document.getElementById('term-'+t.id);
+   if(card)showCredits(card,t);
+  }
+ }catch{ /* Keep the current catalog available while offline. */ }
+}
 function makeCard(t){
  const card=document.createElement('article');
  card.className=t.color;
  if(t.visual)card.classList.add('visual','visual-'+t.id);card.id='term-'+t.id;card.tabIndex=-1;card.setAttribute('aria-labelledby','title-'+t.id);
  card.innerHTML=`<div class="stage"><span class="done"></span><div class="demo ${escapeHtml(t.page)}"></div></div><div class="copy"><div class="title"><h2 id="title-${escapeHtml(t.id)}">${escapeHtml(t.ko)}<small lang="en">${escapeHtml(t.en)}</small></h2><button class="save" aria-label="${escapeHtml(t.ko)} 북마크" aria-pressed="${saved.has(t.id)}">${icon('bookmark',23)}</button></div><p>${escapeHtml(t.desc)}</p></div>`;
- if(t.suggestedBy?.length){
-  const credit=document.createElement('div');
-  credit.className='term-credit';
-  credit.innerHTML=icon('suggestions',16);
-  credit.append('건의 · '+[...new Set(t.suggestedBy)].join(', '));
-  $('.copy',card).append(credit);
- }
+ showCredits(card,t);
  $('.save',card).onclick=e=>{
   const was=saved.has(t.id);
   if(was)saved.delete(t.id);else saved.add(t.id);
@@ -138,7 +154,7 @@ function renderGrid(){
  }
  progress();updatePicks();
 }
-function render(){
+function render(boardState){
  const board=page==='suggestions'||page==='applied';
  document.body.classList.toggle('finding',page==='find');
  $('#catalogView').hidden=board;
@@ -153,7 +169,7 @@ function render(){
  document.title=title+' · 용어블록';
  if(board){
   grid.replaceChildren();
-  suggestions.render();
+  suggestions.enter(boardState);
   return;
  }
  $('#catalogView h1').innerHTML=page==='find'?'이런 건 <strong>뭐라고</strong> 부르지?':page==='saved'?'내 <strong>북마크</strong>':`${escapeHtml(title)} 용어 <strong>놀이터</strong>`;
@@ -167,13 +183,21 @@ function render(){
  });
  renderGrid();
 }
-function navigate(next,push=true){
- $('#suggestionDialog').close();
+function navigate(next,push=true,restore=history.state){
+ if(push&&!$('#suggestionBoard').hidden&&next!==page){
+  // Preserve the outgoing tab's own filters before navigating to a block.
+  history.replaceState({...history.state,scroll:window.scrollY},'');
+ }
+ if(!suggestions.close()){
+  if(!push)history.pushState(null,'','#'+page);
+  return;
+ }
+ if((page==='suggestions'||page==='applied')&&!['suggestions','applied'].includes(next))refreshCredits();
  page=Object.hasOwn(pages,next)?next:'find';filter=-1;limit=12;
  if(page==='find')discovery().value='';
  const hash=page==='find'?'#home':'#'+page;
  if(push&&location.hash!==hash)history.pushState(null,'',hash);
- render();window.scrollTo(0,0);
+ render(push?null:restore);window.scrollTo(0,0);
 }
 function bindNavigation(){
  $('nav').innerHTML=[...categories,'suggestions'].map(key=>`<button data-page="${escapeHtml(key)}">${icon(key)}${escapeHtml(pages[key][0])}</button>`).join('');
@@ -191,7 +215,10 @@ function bindNavigation(){
 for(const d of [dialog,$('#writer'),$('#suggestionDialog')])d.onclick=e=>{
  if(e.target!==d)return;
  const r=d.getBoundingClientRect();
- if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){
+  if(d.id==='suggestionDialog')suggestions.close();
+  else d.close();
+ }
 };
 
 
@@ -359,7 +386,10 @@ function showAccount(){
  const profile=$('#profile');
  $('#login').hidden=!!currentUser;
  profile.hidden=!currentUser;
- if(!currentUser)return;
+ if(!currentUser){
+  $('.profile-image',profile).removeAttribute('src');
+  return;
+ }
  const defaultIcon=$('.profile-default',profile);
  const image=$('.profile-image',profile);
  if(currentUser.picture){
@@ -380,6 +410,7 @@ function openAccountDialog(){
   if(currentUser){
    $('.account-avatar',d).innerHTML=currentUser.picture?'<img alt="">':`<span>${icon('profile',28)}</span>`;
    if(currentUser.picture){$('.account-avatar img',d).src=currentUser.picture}
+   suggestions.profile(d);
    $('#accountTitle',d).textContent=currentUser.name||'사용자';
    $('#accountEmail',d).textContent=currentUser.email||'';
   }
@@ -403,16 +434,20 @@ async function start(){
  if(!currentUser)loadGuest();
  showAccount();
  bindNavigation();
+ watchSession();
  let hash=location.hash.slice(1);
+ let restore=history.state;
  try{
-  const returnPage=sessionStorage.getItem('pending-board');
+  const raw=sessionStorage.getItem('pending-board');
   sessionStorage.removeItem('pending-board');
-  if(currentUser&&!hash&&['suggestions','applied'].includes(returnPage)){
-   hash=returnPage;
+  const pending=JSON.parse(raw);
+  if(currentUser&&!hash&&['suggestions','applied'].includes(pending?.page)){
+   hash=pending.page;
+   restore=pending;
    history.replaceState(null,'','#'+hash);
   }
  }catch{}
- navigate(hash==='home'||hash===''?'find':hash,false);
+ navigate(hash==='home'||hash===''?'find':hash,false,restore);
  document.querySelector('header').inert=false;
  resumePrompt();
 }

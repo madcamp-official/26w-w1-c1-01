@@ -6,16 +6,19 @@
 <title>용어블록 — 보이는 모습으로 찾는 AI 프롬프트 사전</title>
 <meta name="description" content="원하는 모습을 말로 검색하고 UI, 디자인, 모션, 프로그래밍, 게임 디자인 예시 72개를 직접 체험해 AI 프롬프트를 만드세요.">
 <link rel="icon" href="assets/images/mark.svg">
-<link rel="stylesheet" href="assets/css/style.css?v=2">
+<link rel="preload" href="assets/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/style.css?v=3">
 <link rel="stylesheet" href="assets/css/game.css">
-<link rel="stylesheet" href="assets/css/discover.css?v=9">
-<link rel="stylesheet" href="assets/css/suggestions.css">
-<script src="assets/js/api.js?v=3" defer></script>
+<link rel="stylesheet" href="assets/css/discover.css?v=10">
+<link rel="stylesheet" href="assets/css/suggestions.css?v=7">
+<script src="assets/js/api.js?v=7" defer></script>
 <script src="assets/js/game.js" defer></script>
 <script src="assets/js/examples.js?v=5" defer></script>
-<script src="assets/js/discover.js?v=8" defer></script>
-<script src="assets/js/suggestions.js" defer></script>
-<script src="assets/js/app.js?v=4" defer></script>
+<script src="assets/js/discover.js?v=11" defer></script>
+<script src="assets/js/suggestion-editor.js?v=1" defer></script>
+<script src="assets/js/suggestion-admin.js?v=1" defer></script>
+<script src="assets/js/suggestions.js?v=11" defer></script>
+<script src="assets/js/app.js?v=9" defer></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -63,13 +66,20 @@
     </div>
     <button class="play mint" id="newSuggestion"><i data-icon="pencil"></i>건의하기</button>
   </div>
+  <button id="applicationNotice" hidden></button>
+  <form id="boardSearch" role="search" aria-label="건의 검색">
+    <div><input type="search" maxlength="120" aria-label="건의 검색어" placeholder="제목, 설명, 닉네임, 블록 검색">
+    <button aria-label="검색" data-icon="search"></button></div>
+    <button type="button" id="mySuggestions" aria-pressed="false" hidden>내 건의만</button>
+  </form>
   <div class="board-controls">
     <div id="boardTabs" role="group" aria-label="건의 게시판">
       <button data-page="suggestions">건의 게시판 <span></span></button>
       <button data-page="applied">반영된 건의 <span></span></button>
     </div>
     <div id="boardSort" role="group" aria-label="건의 정렬">
-      <button data-sort="votes">추천순</button>
+      <button data-sort="applied" hidden>최근 반영순</button>
+      <button data-sort="votes" title="다시 누르면 추천순을 새로고침해요">추천순</button>
       <button data-sort="views">조회순</button>
       <button data-sort="latest">최신순</button>
     </div>

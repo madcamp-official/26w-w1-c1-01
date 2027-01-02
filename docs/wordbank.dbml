@@ -87,7 +87,7 @@ Table saved_prompt_items [headercolor: #7551A8] {
 Table suggestions [headercolor: #AF6029] {
   id bigint [pk, increment]
   user_id bigint [not null]
-  nickname varchar(20) [not null]
+  nickname varchar(40) [not null, note: '공개 닉네임은 유니코드 코드 포인트 20개까지 허용']
   kind varchar(10) [not null]
   title varchar(100) [not null]
   details varchar(2000) [not null]
@@ -110,6 +110,30 @@ Table suggestion_votes [headercolor: #AF6029] {
   }
 }
 
+Table suggestion_requests [headercolor: #AF6029] {
+  user_id bigint [not null]
+  request_id varchar(36) [not null]
+  suggestion_id bigint [note: '글이 삭제되면 NULL']
+
+  indexes {
+    (user_id, request_id) [pk]
+  }
+}
+
+Table suggestion_revisions [headercolor: #AF6029] {
+  suggestion_id bigint [pk]
+  revision bigint [not null]
+}
+
+Table suggestion_profiles [headercolor: #AF6029] {
+  user_id bigint [pk]
+  nickname varchar(40) [not null]
+}
+
+Table suggestion_notifications [headercolor: #AF6029] {
+  suggestion_id bigint [pk, note: '확인 또는 반영 취소 시 삭제']
+}
+
 Ref: term_groups.category_id > categories.id [delete: cascade]
 Ref: terms.term_group_id > term_groups.id [delete: restrict]
 
@@ -126,3 +150,8 @@ Ref: suggestions.user_id > users.id [delete: cascade]
 Ref: suggestions.applied_term_id > terms.id [delete: restrict]
 Ref: suggestion_votes.suggestion_id > suggestions.id [delete: cascade]
 Ref: suggestion_votes.user_id > users.id [delete: cascade]
+Ref: suggestion_requests.user_id > users.id [delete: cascade]
+Ref: suggestion_requests.suggestion_id > suggestions.id [delete: set null]
+Ref: suggestions.id - suggestion_revisions.suggestion_id [delete: cascade]
+Ref: users.id - suggestion_profiles.user_id [delete: cascade]
+Ref: suggestions.id - suggestion_notifications.suggestion_id [delete: cascade]

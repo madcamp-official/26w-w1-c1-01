@@ -157,6 +157,13 @@ async function checkPage(width) {
       check(overlay.hidden, id + ' Esc');
     }
 
+    find('nav [data-page="suggestions"]').click();
+    find('#newSuggestion').click();
+    check(find('#accountDialog').open && find('#googleLogin') && !find('#suggestionDialog').open,
+      '비로그인 건의 시 로그인 안내');
+    find('#accountDialog').close();
+    find('nav [data-page="ui"]').click();
+
     // Exercise the account UI in this isolated iframe without contacting a real account.
     const items = [{termId:'button', promptText:'로그인 버튼'}, {termId:'glass', promptText:'유리 배경'}];
     const entries = Array.from({length:40}, (_,i) => ({id:i+1,title:'프롬프트 '+(i+1)}));
@@ -279,16 +286,93 @@ async function checkPage(width) {
     find('#writer .writer-tabs button').click();
     check(find('#promptName').value === '별도 초안' && find('#draft').value === '초안 본문'
       && page.querySelectorAll('#writer .basket button').length === 1, '용어 추가 후에도 별도 초안 유지');
+    find('#writer').close();
+    await checkSuggestions(app,find,check);
   } finally {
     frame.remove();
   }
+}
+
+async function checkSuggestions(app,find,check) {
+  const post = {id:1,nickname:'<새싹>',kind:'term',title:'버튼',details:'<b>눌러 보기</b>',
+    createdAt:'2027-01-01T12:00:00Z',votes:2,voted:false,mine:false,views:0};
+  const items = [post];
+  let admin = false, query;
+  app.api = async (path,method,body) => {
+    if (path.startsWith('/suggestions?')) {
+      query = new URLSearchParams(path.split('?')[1]);
+      const applied = items.filter(item => item.termId);
+      const open = items.filter(item => !item.termId);
+      return {openCount:open.length,appliedCount:applied.length,pageSize:15,nickname:'',canApply:admin,
+        items:query.get('status') === 'applied' ? applied : open};
+    }
+    if (path === '/suggestions' && method === 'POST') {
+      items.push({...post,...body,mine:true,id:2});
+      return items[1];
+    }
+    if (path === '/suggestions/1/views' && method === 'POST') {
+      post.views++;
+      return {...post};
+    }
+    if (path === '/suggestions/1/vote') {
+      post.voted = method === 'PUT';
+      post.votes += post.voted ? 1 : -1;
+      return {...post};
+    }
+    if (path === '/suggestions/1/application' && method === 'PUT') {
+      Object.assign(post, {termId:body.termId,termName:'버튼',appliedAt:post.createdAt});
+      return;
+    }
+    if (path === '/terms') return [{id:'button',ko:'버튼',en:'Button',page:'ui',group:0,desc:'클릭',
+      cue:'누르기',request:'버튼',suggestedBy:[post.nickname]}];
+    throw new Error(path);
+  };
+  const click = async selector => {
+    find(selector).click();
+    await new Promise(resolve => setTimeout(resolve,10));
+  };
+  const modal = find('#suggestionDialog');
+  const board = find('#suggestionBoard');
+  await click('nav [data-page="suggestions"]');
+  check(!board.hidden && query.get('sort') === 'votes' && board.scrollWidth <= board.clientWidth
+    && find('.bar').scrollWidth <= find('.bar').clientWidth, '건의함 기본 정렬과 화면 너비');
+  await click('#boardSort [data-sort="views"]');
+  check(query.get('sort') === 'views' && !post.views,'조회순 정렬만으로 조회 수 증가 금지');
+  await click('.read-suggestion');
+  check(modal.open && post.views === 1 && !find('.suggestion-admin')
+    && find('.suggestion-details').textContent === post.details && !find('.suggestion-details b'),
+    '상세 조회와 일반 사용자 권한, 본문 텍스트 처리');
+  await click('#suggestionDialog .suggestion-vote');
+  check(find('#suggestionList .suggestion-vote').getAttribute('aria-pressed') === 'true'
+    && post.votes === 3 && post.views === 1, '상세 추천과 목록 동기화');
+  modal.close();
+  await click('#suggestionList .suggestion-vote');
+  check(post.votes === 2 && !post.voted,'목록 추천 취소');
+  await click('#newSuggestion');
+  await click('[data-kind="meaning"]');
+  find('#suggestionDialog [name="title"]').value = '  눌렀을 때 반응하는 동작  ';
+  find('#suggestionDialog [name="nickname"]').value = '구름';
+  await click('#suggestionDialog [type="submit"]');
+  check(!modal.open && items[1].title === '눌렀을 때 반응하는 동작' && items[1].kind === 'meaning'
+    && items[1].nickname === '구름' && query.get('sort') === 'latest'
+    && find('#suggestionList li:last-child .suggestion-vote').disabled, '의미 건의 작성과 본인 추천 차단');
+  admin = true;
+  await click('#boardSort [data-sort="votes"]');
+  await click('.read-suggestion');
+  find('.suggestion-admin select').value = 'button';
+  await click('.suggestion-admin button');
+  check(!modal.open && query.get('status') === 'applied' && find('.term-link')
+    && find('#suggestionList .suggestion-vote').disabled, '반영한 건의 분리와 추천 마감');
+  await click('.term-link');
+  check(board.hidden && find('#term-button .term-credit').textContent.includes(post.nickname)
+    && find('#pickedCount').textContent === '1', '연결한 블록으로 이동, 건의자 표시와 프롬프트 유지');
 }
 
 async function run() {
   const result = document.querySelector('#result');
   try {
     for (const width of [1280, 390]) await checkPage(width);
-    result.textContent = 'PASS 1280px / 390px · 북마크 위치 유지, 편집 닫기·목록 복귀, 용어 추가·취소·수정 저장, 초안 분리·복원, 새로고침 경고, 전체 지우기·목록 스크롤, 검색 및 예시';
+    result.textContent = 'PASS 1280px / 390px · 건의 작성·조회·추천·반영·블록 연결, 북마크 위치 유지, 편집 닫기·목록 복귀, 용어 추가·취소·수정 저장, 초안 분리·복원, 새로고침 경고, 전체 지우기·목록 스크롤, 검색 및 예시';
   } catch (error) {
     result.textContent = 'FAIL ' + error.message;
   }

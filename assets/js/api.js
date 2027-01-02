@@ -90,6 +90,10 @@ function signIn(input) {
     }
     updatePromptWarning(false);
   }
+  try {
+    if (page === 'suggestions' || page === 'applied') sessionStorage.setItem('pending-board',page);
+    else sessionStorage.removeItem('pending-board');
+  } catch {}
   location.href = API_ORIGIN+'/oauth2/authorization/google';
 }
 

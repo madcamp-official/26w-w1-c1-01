@@ -75,3 +75,27 @@ CREATE TABLE IF NOT EXISTS `saved_prompt_items` (
   FOREIGN KEY (`prompt_id`) REFERENCES `saved_prompts` (`id`) ON DELETE CASCADE,
   FOREIGN KEY (`term_id`) REFERENCES `terms` (`id`) ON DELETE RESTRICT
 );
+
+-- 닉네임은 건의 당시 공개하기로 한 이름이다. 연결된 블록이 있으면 반영된 건의다.
+CREATE TABLE IF NOT EXISTS `suggestions` (
+  `id` bigint PRIMARY KEY AUTO_INCREMENT,
+  `user_id` bigint NOT NULL,
+  `nickname` varchar(20) NOT NULL,
+  `kind` varchar(10) NOT NULL CHECK (`kind` IN ('term', 'meaning')),
+  `title` varchar(100) NOT NULL,
+  `details` varchar(2000) NOT NULL,
+  `view_count` bigint NOT NULL DEFAULT 0,
+  `created_at` timestamp(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  `applied_term_id` bigint,
+  `applied_at` timestamp(6) NULL,
+  FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`applied_term_id`) REFERENCES `terms` (`id`) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS `suggestion_votes` (
+  `suggestion_id` bigint NOT NULL,
+  `user_id` bigint NOT NULL,
+  PRIMARY KEY (`suggestion_id`, `user_id`),
+  FOREIGN KEY (`suggestion_id`) REFERENCES `suggestions` (`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+);

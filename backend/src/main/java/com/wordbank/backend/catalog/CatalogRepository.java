@@ -34,7 +34,8 @@ public class CatalogRepository {
         @Schema(description = "추가 키워드") String extra,
         @Schema(description = "검색 힌트") String cue,
         @Schema(description = "AI 요청 문구") String request,
-        @Schema(description = "시각적 예시 포함 여부", example = "true") boolean visual) {}
+        @Schema(description = "시각적 예시 포함 여부", example = "true") boolean visual,
+        @Schema(description = "반영된 용어 건의자의 닉네임 목록") List<String> suggestedBy) {}
 
     public List<Category> categories() {
         Map<String, Category> pages = new LinkedHashMap<>();
@@ -53,15 +54,23 @@ public class CatalogRepository {
     }
 
     public List<Term> terms() {
+        Map<Long, List<String>> credits = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT applied_term_id, nickname FROM suggestions WHERE applied_term_id IS NOT NULL
+                ORDER BY applied_at, id
+                """, rs -> {
+            credits.computeIfAbsent(rs.getLong(1), key -> new ArrayList<>()).add(rs.getString(2));
+        });
         return jdbc.query("""
                 SELECT t.slug, c.slug, g.sort_order, t.korean_name, t.english_name, t.description,
-                       t.extra_keywords, t.search_cues, t.ai_request, t.is_visual_example
+                       t.extra_keywords, t.search_cues, t.ai_request, t.is_visual_example, t.id
                 FROM terms t JOIN term_groups g ON t.term_group_id = g.id
                 JOIN categories c ON g.category_id = c.id
                 ORDER BY t.sort_order, t.id
                 """, (rs, row) -> new Term(rs.getString(1), rs.getString(2), rs.getInt(3),
                 rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7),
-                rs.getString(8), rs.getString(9), rs.getBoolean(10)));
+                rs.getString(8), rs.getString(9), rs.getBoolean(10),
+                credits.getOrDefault(rs.getLong(11), List.of())));
     }
 
     public long termId(String slug) {

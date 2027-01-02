@@ -53,7 +53,7 @@ tasks.register('generateCatalog', Exec) {
 tasks.named('processResources') {
     dependsOn 'generateCatalog'
     from(seedFile)
-    from('../wordbank.sql') { rename { 'schema.sql' } }
+    from('sql/wordbank.sql') { rename { 'schema.sql' } }
     from('..') {
         include 'index.html', 'data/terms.js', 'assets/**'
         into 'static'

@@ -106,7 +106,9 @@ function showCredits(card,t){
   const credit=document.createElement('div');
   credit.className='term-credit';
   credit.innerHTML=icon('suggestions',16);
-  credit.append('건의 · '+[...new Set(t.suggestedBy)].join(', '));
+  const names=new Map();
+  for(const name of t.suggestedBy)names.set(name,(names.get(name)||0)+1);
+  credit.append('건의 · '+[...names].map(([name,n])=>n>1?`${name} (${n}명)`:name).join(', '));
   $('.copy',card).append(credit);
  }
 }
@@ -401,6 +403,7 @@ function openAccountDialog(){
   if(currentUser){
    $('.account-avatar',d).innerHTML=currentUser.picture?'<img alt="">':`<span>${icon('profile',28)}</span>`;
    if(currentUser.picture){$('.account-avatar img',d).src=currentUser.picture}
+   suggestions.profile(d);
    $('#accountTitle',d).textContent=currentUser.name||'사용자';
    $('#accountEmail',d).textContent=currentUser.email||'';
   }

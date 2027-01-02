@@ -121,6 +121,28 @@ class SuggestionTests {
     }
 
     @Test
+    void defaultNicknameIsPrivateAndOldCreditsKeepTheirPublicSignature() throws Exception {
+        int post = create(INPUT);
+        String url = "/api/v1/users/me/suggestion-nickname";
+        String name = "🍀".repeat(20);
+        for (String invalid : new String[]{"\u00A0", "\u200B", name + "X"}) {
+            mvc.perform(put(url).with(author).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"nickname\":\"" + invalid + "\"}")).andExpect(status().isBadRequest());
+            mvc.perform(post(BOARD).with(author).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(INPUT.replace("새싹", invalid))).andExpect(status().isBadRequest());
+        }
+        for (String valid : new String[]{"구름", name}) {
+            mvc.perform(put(url).with(author).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"nickname\":\"" + valid + "\"}")).andExpect(status().isOk());
+        }
+        mvc.perform(get("/api/v1/users/me").with(author)).andExpect(jsonPath("$.suggestionNickname").value(name));
+        mvc.perform(board().with(voter)).andExpect(jsonPath("$.nickname").value(""));
+        mvc.perform(board().with(author)).andExpect(jsonPath("$.nickname").value(name));
+        mvc.perform(get(BOARD + "/" + post)).andExpect(jsonPath("$.nickname").value("새싹"));
+        create(INPUT.replace("새싹", name));
+    }
+
+    @Test
     void retriesAreScopedToOneAuthorAndOneSubmission() throws Exception {
         String input = INPUT.replace("12345", "12345, \"requestId\":\"" + id + "\"");
         int post = create(input);

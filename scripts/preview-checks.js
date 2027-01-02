@@ -339,7 +339,7 @@ async function checkSuggestions(app,find,check) {
       return;
     }
     if (path === '/terms') return [{id:'button',ko:'버튼',en:'Button',page:'ui',group:0,desc:'클릭',
-      cue:'누르기',request:'버튼',suggestedBy:[post.nickname]}];
+      cue:'누르기',request:'버튼',suggestedBy:[post.nickname,post.nickname]}];
     throw new Error(path);
   };
   const click = async selector => {
@@ -386,7 +386,12 @@ async function checkSuggestions(app,find,check) {
   await click('#newSuggestion');
   await click('[data-kind="meaning"]');
   find('#suggestionDialog [name="title"]').value = '  눌렀을 때 반응하는 동작  ';
-  find('#suggestionDialog [name="nickname"]').value = '구름';
+  const nickname = find('#suggestionDialog [name="nickname"]');
+  nickname.value = '🍀'.repeat(20);
+  nickname.dispatchEvent(new app.Event('input'));
+  check(nickname.validity.valid && find('.nickname-count').textContent === '20 / 20자','닉네임 이모지 길이');
+  nickname.value = '구름';
+  nickname.dispatchEvent(new app.Event('input'));
   const originalConfirm = app.confirm;
   app.confirm = () => false;
   await click(close);
@@ -428,7 +433,7 @@ async function checkSuggestions(app,find,check) {
   check(!modal.open && query.get('sort') === 'applied' && query.get('status') === 'applied' && find('.term-link')
     && find('#suggestionList .suggestion-vote').disabled, '반영한 건의 분리와 추천 마감');
   await click('.term-link');
-  check(board.hidden && find('#term-button .term-credit').textContent.includes(post.nickname)
+  check(board.hidden && find('#term-button .term-credit').textContent.includes(post.nickname+' (2명)')
     && find('#pickedCount').textContent === '1', '연결한 블록으로 이동, 건의자 표시와 프롬프트 유지');
 }
 

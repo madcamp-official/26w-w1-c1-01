@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS `saved_prompt_items` (
 CREATE TABLE IF NOT EXISTS `suggestions` (
   `id` bigint PRIMARY KEY AUTO_INCREMENT,
   `user_id` bigint NOT NULL,
-  `nickname` varchar(20) NOT NULL,
+  `nickname` varchar(40) NOT NULL,
   `kind` varchar(10) NOT NULL CHECK (`kind` IN ('term', 'meaning')),
   `title` varchar(100) NOT NULL,
   `details` varchar(2000) NOT NULL,
@@ -115,4 +115,10 @@ CREATE TABLE IF NOT EXISTS `suggestion_revisions` (
   `suggestion_id` bigint PRIMARY KEY,
   `revision` bigint NOT NULL,
   FOREIGN KEY (`suggestion_id`) REFERENCES `suggestions` (`id`) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS `suggestion_profiles` (
+  `user_id` bigint PRIMARY KEY,
+  `nickname` varchar(40) NOT NULL,
+  FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 );

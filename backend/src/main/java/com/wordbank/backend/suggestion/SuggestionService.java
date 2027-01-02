@@ -1,6 +1,9 @@
 package com.wordbank.backend.suggestion;
 
+import static com.wordbank.backend.suggestion.SuggestionProfile.clean;
+
 import com.wordbank.backend.catalog.CatalogRepository;
+import org.hibernate.validator.constraints.CodePointLength;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -26,18 +29,20 @@ public class SuggestionService {
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate queries;
     private final CatalogRepository catalog;
+    private final SuggestionProfile profiles;
     private final List<String> admins;
 
-    public SuggestionService(JdbcTemplate jdbc, CatalogRepository catalog,
+    public SuggestionService(JdbcTemplate jdbc, CatalogRepository catalog, SuggestionProfile profiles,
                              @Value("${app.suggestion-admin-emails}") String adminEmails) {
         this.jdbc = jdbc;
         this.queries = new NamedParameterJdbcTemplate(jdbc);
         this.catalog = catalog;
+        this.profiles = profiles;
         this.admins = Arrays.stream(adminEmails.split(",")).map(String::strip)
                 .filter(email -> !email.isEmpty()).toList();
     }
 
-    public record Input(@NotBlank @Size(max = 20) String nickname,
+    public record Input(@NotBlank @CodePointLength(max = 20) String nickname,
                         @NotBlank @Pattern(regexp = "term|meaning") String kind,
                         @NotBlank @Size(max = 100) String title,
                         @Size(max = 2000) String details, UUID requestId) {
@@ -48,9 +53,6 @@ public class SuggestionService {
         }
     }
 
-    static String clean(String value) {
-        return value == null ? "" : value.replaceAll("(?U)^[\\s\\p{Cf}]+|[\\s\\p{Cf}]+$", "");
-    }
     public record Application(@NotBlank @Size(max = 64) String termId) {}
     public record Entry(long id, String nickname, String kind, String title, String details,
                         Instant createdAt, long views, long votes, boolean mine, boolean voted,
@@ -116,9 +118,7 @@ public class SuggestionService {
         var items = queries.query(SELECT_ENTRY.formatted("NULL") + where + " AND s.applied_term_id " + filter
                         + " ORDER BY " + order + "s.created_at DESC, s.id DESC LIMIT :limit OFFSET :offset",
                 params, ENTRY);
-        String nickname = viewer == null ? "" : jdbc.queryForList(
-                "SELECT nickname FROM suggestions WHERE user_id = ? ORDER BY id DESC LIMIT 1",
-                String.class, viewer).stream().findFirst().orElse("");
+        String nickname = viewer == null ? "" : profiles.nickname(viewer);
         return queries.queryForObject("SELECT COUNT(*) - COUNT(s.applied_term_id), COUNT(s.applied_term_id)"
                 + where, params, (rs, row) -> new Board(items, rs.getLong(1), rs.getLong(2), PAGE_SIZE,
                 canApply(principal), nickname));

@@ -70,6 +70,15 @@ article:focus:has(.term-credit){outline:3px solid #6245bd;outline-offset:6px}
 #suggestionDialog :is(input,textarea,select){display:block;font:inherit;font-weight:400;letter-spacing:inherit;color:inherit;width:100%;margin-top:6px;padding:10px 12px;border:1px solid;border-radius:11px;box-shadow:none;background:var(--paper)}
 #suggestionDialog textarea{resize:vertical;min-height:90px;max-height:40dvh}
 #nicknameHint{margin-top:6px}
+.nickname-count{float:right;font-variant-numeric:tabular-nums}
+#nicknameForm{display:grid;grid-template-columns:1fr auto;align-items:end;gap:8px;margin:22px 0 16px;text-align:left}
+#nicknameForm label{min-width:0;font-weight:650}
+#nicknameForm input,#nicknameForm button{border:1px solid #aaa;border-radius:10px;padding:9px 12px;font:inherit}
+#nicknameForm input{display:block;width:100%;font-weight:400;margin-top:6px}
+#nicknameForm button{background:var(--green);font-weight:650;border-color:var(--ink)}
+#nicknameForm small{color:#646660;font-size:.86rem;font-weight:400}
+#nicknameForm>small,#nicknameForm [role=status]{grid-column:1/-1}
+#nicknameForm [role=status]{font-size:.9rem}
 .suggestion-error:not(:empty){color:#a12929;margin-top:12px;font-size:.94rem}
 .suggestion-details{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
 .suggestion-actions{flex-wrap:wrap;gap:12px;margin:22px 0 4px}

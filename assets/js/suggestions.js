@@ -84,6 +84,7 @@ const suggestions = (() => {
    if(ticket!==request||board.hidden)return;
    canApply=result.canApply;
    nickname=result.nickname;
+   if(currentUser)currentUser.suggestionNickname=nickname;
    const total=applied?result.appliedCount:result.openCount;
    const pages=Math.ceil(total/result.pageSize);
    if(index&&index>=pages)return render(Math.max(0,pages-1));
@@ -302,6 +303,47 @@ const suggestions = (() => {
   }
  }
 
+ const clean=value=>value.replace(/^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu,'');
+ function nicknameField(input){
+  const counter=document.createElement('small');
+  counter.className='nickname-count';
+  input.before(counter);
+  input.oninput=()=>{
+   const value=clean(input.value);
+   const count=Array.from(value).length;
+   counter.textContent=count+' / 20자';
+   input.setCustomValidity(!count?'공개 닉네임을 입력해 주세요.':count>20?'닉네임은 20자까지 입력할 수 있어요.':'');
+  };
+  input.oninput();
+ }
+
+ function profile(dialog){
+  $('#logout',dialog).insertAdjacentHTML('beforebegin',`<form id="nicknameForm">
+   <label>건의 기본 닉네임<input required name="nickname" autocomplete="off" placeholder="최대 20자"></label>
+   <button>저장</button>
+   <small>다음 건의부터 자동으로 채워져요. 이미 올린 글과 블록의 이름은 그대로예요.</small>
+   <div role="status"></div>
+  </form>`);
+  const form=$('#nicknameForm',dialog),input=form.elements.nickname;
+  input.value=currentUser.suggestionNickname??nickname;
+  nicknameField(input);
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   input.oninput();
+   if(!form.reportValidity())return;
+   const status=$('[role=status]',form);
+   const user=currentUser;
+   input.disabled=$('button',form).disabled=true;
+   try{
+    const saved=await api('/users/me/suggestion-nickname','PUT',{nickname:clean(input.value)});
+    if(currentUser!==user)return;
+    user.suggestionNickname=nickname=input.value=saved.nickname;
+    status.textContent='기본 닉네임을 저장했어요.';
+   }catch{status.textContent='저장하지 못했어요. 다시 시도해 주세요.'}
+   finally{input.disabled=$('button',form).disabled=false}
+  };
+ }
+
  function compose(item){
   const body=frame(item?'내 건의 수정':'용어 건의하기');
   body.innerHTML=`<form>
@@ -313,12 +355,13 @@ const suggestions = (() => {
    <label>자세한 설명 <small>(선택)</small>
     <textarea name="details" rows="4" maxlength="2000" placeholder="어떤 상황에서 쓰는지 예를 들어 주세요."></textarea>
    </label>
-   <label>공개 닉네임<input name="nickname" required maxlength="20" placeholder="최대 20자" autocomplete="off" aria-describedby="nicknameHint"></label>
+   <label>공개 닉네임<input name="nickname" required placeholder="최대 20자" autocomplete="off" aria-describedby="nicknameHint"></label>
    <p id="nicknameHint">게시판에 공개되며, 건의가 반영되면 용어 블록에도 표시돼요.</p>
    <div class="confirm"><button type="button">취소</button><button type="submit">${item?'수정 저장':'건의 올리기'}</button></div>
   </form>`;
   const form=$('form',body),fields=form.elements;
   fields.nickname.value=item?.nickname??nickname;
+  nicknameField(fields.nickname);
   fields.title.value=item?.title??'';
   fields.details.value=item?.details??'';
   const types=$$('[data-kind]',form);
@@ -343,7 +386,7 @@ const suggestions = (() => {
    event.preventDefault();
    if(modal.hasAttribute('aria-busy'))return;
    const input={...values(),requestId};
-   for(const name of ['title','details','nickname'])input[name]=input[name].trim();
+   for(const name of ['title','details','nickname'])input[name]=clean(input[name]);
    const error=$('.suggestion-error',modal);
    if(!input.title||!input.nickname){
     error.textContent='건의 내용과 공개 닉네임을 입력해 주세요.';
@@ -428,5 +471,5 @@ const suggestions = (() => {
   };
  }
 
- return {init,render,close};
+ return {init,render,close,profile};
 })();

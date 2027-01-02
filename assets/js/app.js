@@ -356,25 +356,32 @@ function demo(box,t,complete){
  }
 }
 function closeAccountDialog(){const d=$('#accountDialog');if(d.open)d.close()}
+function showAvatar(container,picture){
+ const fallback=document.createElement('span');
+ fallback.className='profile-default';
+ fallback.innerHTML=icon('profile',28);
+ container.replaceChildren(fallback);
+ if(!picture)return;
+
+ const image=new Image();
+ image.alt='';
+ image.className='profile-image';
+ image.referrerPolicy='no-referrer';
+ // A late response can only replace its own placeholder, even after an account switch.
+ image.onload=()=>fallback.replaceWith(image);
+ image.src=picture;
+}
 function showAccount(){
  const profile=$('#profile');
  $('#login').hidden=!!currentUser;
  profile.hidden=!currentUser;
  if(!currentUser){
-  $('.profile-image',profile).removeAttribute('src');
+  profile.replaceChildren();
   return;
  }
- const defaultIcon=$('.profile-default',profile);
- const image=$('.profile-image',profile);
- if(currentUser.picture){
-  image.src=currentUser.picture;
-  image.hidden=false;
-  defaultIcon.hidden=true;
-  image.onerror=()=>{image.hidden=true;defaultIcon.hidden=false};
- }else{
-  image.hidden=true;
-  defaultIcon.hidden=false;
- }
+ showAvatar(profile,currentUser.picture);
+ const avatar=$('#accountDialog[open] .account-avatar');
+ if(avatar)showAvatar(avatar,currentUser.picture);
 }
 function openAccountDialog(){
  const d=$('#accountDialog');
@@ -382,8 +389,7 @@ function openAccountDialog(){
   d.innerHTML=currentUser?'<div class="account-top"><div class="account-avatar"></div><div><h2 id="accountTitle"></h2><p id="accountEmail"></p></div></div><button id="logout" class="account-action">로그아웃</button>':'<h2 id="accountTitle">로그인</h2><p>Google 계정으로 용어블록을 이용해 보세요.</p><button id="googleLogin" class="google-login"><span aria-hidden="true">G</span>Google로 로그인</button>';
   d.showModal();
   if(currentUser){
-   $('.account-avatar',d).innerHTML=currentUser.picture?'<img alt="">':`<span>${icon('profile',28)}</span>`;
-   if(currentUser.picture){$('.account-avatar img',d).src=currentUser.picture}
+   showAvatar($('.account-avatar',d),currentUser.picture);
    suggestions.profile(d);
    $('#accountTitle',d).textContent=currentUser.name||'사용자';
    $('#accountEmail',d).textContent=currentUser.email||'';

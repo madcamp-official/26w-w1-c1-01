@@ -114,7 +114,13 @@ async function reconcileSession() {
     if (error.status !== 401) return;
     account = null;
   }
-  if (currentUser?.accountId === account?.accountId) return;
+  if (currentUser?.accountId === account?.accountId) {
+    if (currentUser && account && currentUser.picture !== account.picture) {
+      currentUser.picture = account.picture;
+      showAccount();
+    }
+    return;
+  }
   const previous = currentUser;
   currentUser = account;
   closeAccountDialog();

@@ -32,6 +32,14 @@ async function checkPage(width) {
     check(faces.some(face => face.status === 'loaded') && page.fonts.check(font,'용어블록')
       && app.getComputedStyle(find('h1')).fontFamily.startsWith('"Pretendard Variable"'),
       '내장 Pretendard 웹폰트 로드와 적용');
+    for (const id of ['toast','glow','flip']) {
+      const title = find('#title-'+id);
+      const style = app.getComputedStyle(title);
+      check(style.webkitTextStrokeWidth === '0px' && style.fontSynthesis === 'none'
+        && style.fontFamily.startsWith('"Pretendard Variable"') && style.fontWeight === '700'
+        && page.fonts.check('700 '+style.fontSize+' "Pretendard Variable"', title.textContent),
+        id+' 카드 제목에 실제 글꼴 굵기를 사용하고 윤곽선 중복 방지');
+    }
     const images = [...page.images].filter(image => image.hasAttribute('src'));
     await Promise.all(images.map(image => image.decode()));
     check(images.length >= 2 && images.every(image => image.naturalWidth > 0), '이미지 로딩');
@@ -341,8 +349,22 @@ async function checkAccountChange(app,find,check,items) {
   find('#mine').click();
   check(!find('#draft') && !find('#promptName'),'로그아웃 후 비로그인 화면에 이전 계정 내용 없음');
   find('#writer').close();
-  account = {accountId:2,name:'다른 계정'};
+  account = {accountId:2,name:'다른 계정',picture:'/assets/images/mark.svg'};
   await app.checkSession();
+  find('#profile').click();
+  const avatars = ['#profile','.account-avatar'];
+  const photosLoaded = () => avatars.every(selector => {
+    const image = find(selector+' img');
+    return image?.naturalWidth && image.offsetWidth && image.referrerPolicy === 'no-referrer';
+  });
+  for (let i=0; i<50 && !photosLoaded(); i++) await new Promise(resolve=>setTimeout(resolve,10));
+  check(photosLoaded(), '프로필 버튼과 계정 창 사진 표시');
+  account = {...account,picture:'/assets/images/missing-avatar.svg'};
+  await app.checkSession();
+  await new Promise(resolve=>setTimeout(resolve,50));
+  check(avatars.every(selector => find(selector+' .profile-default')?.offsetWidth && !find(selector+' img')),
+    '같은 계정의 사진 변경과 불러오기 실패 시 기본 아이콘 표시');
+  find('#accountDialog').close();
   find('#mine').click();
   check(!find('#draft') && !find('#promptName') && !app.sessionStorage.getItem('pending-prompt'),
     '계정 전환 시 저장한 프롬프트가 새 계정에 남지 않음');

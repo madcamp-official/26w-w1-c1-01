@@ -309,12 +309,21 @@ async function checkSuggestions(app,find,check) {
     if (path === '/suggestions' && method === 'POST') {
       if (!retryId) {
         retryId = body.requestId;
-        items.push({...post,...body,mine:true,id:2});
+        items.push({...post,...body,mine:true,id:2,views:0});
         await new Promise(resolve => {finishWrite = resolve});
         throw Error('lost response');
       }
       check(body.requestId === retryId, '같은 작성 요청 ID로 재시도');
       return items[1];
+    }
+    if (path === '/suggestions/2/views') return {...items[1],views:++items[1].views};
+    if (path === '/suggestions/2') return {...items[1]};
+    if (path === '/suggestions/2?revision=0' && method === 'PUT') {
+      return Object.assign(items[1],body,{revision:1});
+    }
+    if (path === '/suggestions/2?revision=1' && method === 'DELETE') {
+      items.pop();
+      return;
     }
     if (path === '/suggestions/1/views' && method === 'POST') {
       post.views++;
@@ -393,6 +402,16 @@ async function checkSuggestions(app,find,check) {
   check(!modal.open && items[1].title === '눌렀을 때 반응하는 동작' && items[1].kind === 'meaning'
     && items[1].nickname === '구름' && query.get('sort') === 'latest'
     && find('#suggestionList li:last-child .suggestion-vote').disabled, '의미 건의 작성과 본인 추천 차단');
+  await click('#suggestionList li:last-child .read-suggestion');
+  await click('.edit-suggestion');
+  find('#suggestionDialog [name="title"]').value = '수정된 건의';
+  await click('#suggestionDialog [type="submit"]');
+  check(find('#suggestionDialog strong').textContent === '수정된 건의' && items[1].views === 1,
+    '본인 글 수정과 추가 조회 방지');
+  app.confirm = () => true;
+  await click('.withdraw');
+  app.confirm = originalConfirm;
+  check(!modal.open && items.length === 1,'본인 건의 삭제');
   admin = true;
   await click('#boardSort [data-sort="votes"]');
   await click('.read-suggestion');

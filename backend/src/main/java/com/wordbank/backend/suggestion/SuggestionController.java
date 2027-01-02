@@ -33,6 +33,18 @@ public class SuggestionController {
         return suggestions.create(users.idOf(principal), input);
     }
 
+    @PutMapping("/{id}")
+    public SuggestionService.Entry edit(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id,
+                                        @RequestParam long revision, @Valid @RequestBody SuggestionService.Input input) {
+        return suggestions.edit(id, users.idOf(principal), revision, input);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id, @RequestParam long revision) {
+        suggestions.withdraw(id, users.idOf(principal), revision);
+    }
+
     @GetMapping("/{id}")
     public SuggestionService.Entry detail(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id) {
         return suggestions.entry(id, principal == null ? null : users.idOf(principal));

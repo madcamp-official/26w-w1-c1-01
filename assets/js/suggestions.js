@@ -273,6 +273,11 @@ const suggestions = (() => {
    if(item.termId){
     actions.append(termLink(item));
    }
+   if(item.mine&&!item.termId){
+    actions.insertAdjacentHTML('beforeend','<button class="edit-suggestion">수정</button><button class="withdraw">삭제</button>');
+    $('.edit-suggestion',actions).onclick=()=>compose(item);
+    $('.withdraw',actions).onclick=event=>withdraw(item,event.currentTarget);
+   }
    if(canApply)adminControls(body,item);
   }catch(error){
    if(error.status===404){
@@ -282,8 +287,23 @@ const suggestions = (() => {
   }
  }
 
- function compose(){
-  const body=frame('용어 건의하기');
+ async function withdraw(item,button){
+  if(!window.confirm('이 건의와 받은 추천을 삭제할까요? 삭제하면 되돌릴 수 없어요.'))return;
+  button.disabled=true;
+  try{
+   await api('/suggestions/'+item.id+'?revision='+item.revision,'DELETE');
+   if(button.isConnected)modal.close();
+   if(!board.hidden)render(index);
+   notify('건의를 삭제했어요.');
+  }catch(error){
+   if([404,409].includes(error.status)){changed(item.id,button);return}
+   if(button.isConnected)$('.suggestion-error',modal).textContent='건의를 삭제하지 못했어요. 다시 시도해 주세요.';
+   button.disabled=false;
+  }
+ }
+
+ function compose(item){
+  const body=frame(item?'내 건의 수정':'용어 건의하기');
   body.innerHTML=`<form>
    <div class="writer-tabs" role="group" aria-label="건의 유형">
     <button type="button" data-kind="term">용어 이름</button>
@@ -295,10 +315,12 @@ const suggestions = (() => {
    </label>
    <label>공개 닉네임<input name="nickname" required maxlength="20" placeholder="최대 20자" autocomplete="off" aria-describedby="nicknameHint"></label>
    <p id="nicknameHint">게시판에 공개되며, 건의가 반영되면 용어 블록에도 표시돼요.</p>
-   <div class="confirm"><button type="button">취소</button><button type="submit">건의 올리기</button></div>
+   <div class="confirm"><button type="button">취소</button><button type="submit">${item?'수정 저장':'건의 올리기'}</button></div>
   </form>`;
   const form=$('form',body),fields=form.elements;
-  fields.nickname.value=nickname;
+  fields.nickname.value=item?.nickname??nickname;
+  fields.title.value=item?.title??'';
+  fields.details.value=item?.details??'';
   const types=$$('[data-kind]',form);
   types.forEach(b=>b.onclick=()=>{
    types.forEach(option=>option.setAttribute('aria-pressed',option===b));
@@ -307,7 +329,7 @@ const suggestions = (() => {
    fields.title.placeholder=term?'예) 무한 스크롤':'예) 아래로 내리면 글이 계속 나타나요';
    fields.title.focus();
   });
-  types[0].click();
+  types[item?.kind==='meaning'?1:0].click();
   const values=()=>({
    kind:$('[data-kind][aria-pressed=true]',form).dataset.kind,
    title:fields.title.value,details:fields.details.value,nickname:fields.nickname.value
@@ -316,7 +338,7 @@ const suggestions = (() => {
   dirty=()=>initial!==JSON.stringify(values());
   $('.confirm button',form).onclick=close;
   // A retry must identify the same write, even when its first response was lost.
-  const requestId=crypto.randomUUID();
+  const requestId=item?undefined:crypto.randomUUID();
   form.onsubmit=async event=>{
    event.preventDefault();
    if(modal.hasAttribute('aria-busy'))return;
@@ -335,9 +357,11 @@ const suggestions = (() => {
    for(const control of $$('button,input,textarea',modal))control.disabled=true;
    submit.textContent='저장 중…';
    try{
-    await api('/suggestions','POST',input);
+    if(item)await api('/suggestions/'+item.id+'?revision='+item.revision,'PUT',input);
+    else await api('/suggestions','POST',input);
    }catch(e){
     error.textContent=e.status===401?'다시 로그인해 주세요.':
+     item&&[404,409].includes(e.status)?'이미 변경되거나 삭제된 건의예요. 작성한 내용을 복사한 뒤 최신 글을 확인해 주세요.':
      e.status===409?'같은 요청으로 저장된 글이 있어요. 내 건의에서 확인해 주세요.':
      e.status===400?'입력한 내용을 확인해 주세요.':'저장 결과를 확인하지 못했어요. 그대로 다시 누르면 중복 없이 확인할 수 있어요.';
     return;
@@ -347,6 +371,12 @@ const suggestions = (() => {
     submit.textContent=label;
    }
    dirty=()=>false;
+   if(item){
+    render(index);
+    open(item.id,false);
+    notify('건의를 수정했어요.');
+    return;
+   }
    q='';sort='latest';
    navigate('suggestions');
    notify('건의를 올렸어요.');

@@ -211,6 +211,33 @@ class SuggestionTests {
     }
 
     @Test
+    void onlyAuthorMayChangeTheCurrentOpenVersion() throws Exception {
+        int post = create(INPUT);
+        String path = BOARD + "/" + post;
+        String original = path + "?revision=0";
+        String next = path + "?revision=1";
+        mvc.perform(put(path + "/vote").with(voter).with(csrf())).andExpect(status().isOk());
+        mvc.perform(put(original).with(voter).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(INPUT))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(original).with(voter).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(put(original).with(author).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(INPUT.replace("사진을 옆으로 넘기기", "넘기는 사진")))
+                .andExpect(jsonPath("$.revision").value(1)).andExpect(jsonPath("$.title").value("넘기는 사진"))
+                .andExpect(jsonPath("$.votes").value(1));
+        mvc.perform(delete(original).with(author).with(csrf())).andExpect(status().isConflict());
+        mvc.perform(put(path + "/application").with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(LINK)).andExpect(status().isConflict());
+        mvc.perform(put(path + "/application?revision=1").with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(LINK)).andExpect(status().isNoContent());
+        mvc.perform(put(next).with(author).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(INPUT))
+                .andExpect(status().isConflict());
+        mvc.perform(delete(path + "?revision=2").with(author).with(csrf())).andExpect(status().isConflict());
+        mvc.perform(delete(path + "/application?revision=2").with(admin).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete(path + "?revision=3").with(author).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(path)).andExpect(status().isNotFound());
+    }
+
+    @Test
     void oldWindowCannotUndoLaterApplicationEvenToSameBlock() throws Exception {
         int post = create(INPUT);
         String detail = BOARD + "/" + post;

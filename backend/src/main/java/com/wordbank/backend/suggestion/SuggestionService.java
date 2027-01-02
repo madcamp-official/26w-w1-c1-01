@@ -40,7 +40,17 @@ public class SuggestionService {
     public record Input(@NotBlank @Size(max = 20) String nickname,
                         @NotBlank @Pattern(regexp = "term|meaning") String kind,
                         @NotBlank @Size(max = 100) String title,
-                        @Size(max = 2000) String details, UUID requestId) {}
+                        @Size(max = 2000) String details, UUID requestId) {
+        public Input {
+            nickname = clean(nickname);
+            title = clean(title);
+            details = clean(details);
+        }
+    }
+
+    static String clean(String value) {
+        return value == null ? "" : value.replaceAll("(?U)^[\\s\\p{Cf}]+|[\\s\\p{Cf}]+$", "");
+    }
     public record Application(@NotBlank @Size(max = 64) String termId) {}
     public record Entry(long id, String nickname, String kind, String title, String details,
                         Instant createdAt, long views, long votes, boolean mine, boolean voted,
@@ -126,9 +136,9 @@ public class SuggestionService {
                 Long existingId = previous.get(0);
                 if (existingId == null) throw new ResponseStatusException(HttpStatus.CONFLICT);
                 var existing = entry(existingId, userId);
-                if (!existing.kind().equals(input.kind()) || !existing.title().equals(input.title().strip())
-                        || !existing.nickname().equals(input.nickname().strip())
-                        || !existing.details().equals(input.details() == null ? "" : input.details().strip())) {
+                if (!existing.kind().equals(input.kind()) || !existing.title().equals(input.title())
+                        || !existing.nickname().equals(input.nickname())
+                        || !existing.details().equals(input.details())) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT);
                 }
                 return existing;
@@ -140,10 +150,10 @@ public class SuggestionService {
                     INSERT INTO suggestions (user_id, nickname, kind, title, details) VALUES (?, ?, ?, ?, ?)
                     """, new String[]{"id"});
             statement.setLong(1, userId);
-            statement.setString(2, input.nickname().strip());
+            statement.setString(2, input.nickname());
             statement.setString(3, input.kind());
-            statement.setString(4, input.title().strip());
-            statement.setString(5, input.details() == null ? "" : input.details().strip());
+            statement.setString(4, input.title());
+            statement.setString(5, input.details());
             return statement;
         }, key);
         long id = key.getKey().longValue();
@@ -197,6 +207,31 @@ public class SuggestionService {
         } else {
             jdbc.update("UPDATE suggestion_revisions SET revision = revision + 1 WHERE suggestion_id = ?", item.id());
         }
+    }
+
+    private Entry editable(long id, long userId, long revision) {
+        lock(id);
+        var current = entry(id, userId);
+        if (!current.mine()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (current.termId() != null || current.revision() != revision) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        return current;
+    }
+
+    @Transactional
+    public Entry edit(long id, long userId, long revision, Input input) {
+        var current = editable(id, userId, revision);
+        advance(current, revision);
+        jdbc.update("UPDATE suggestions SET nickname = ?, kind = ?, title = ?, details = ? WHERE id = ?",
+                input.nickname(), input.kind(), input.title(), input.details(), id);
+        return entry(id, userId);
+    }
+
+    @Transactional
+    public void withdraw(long id, long userId, long revision) {
+        editable(id, userId, revision);
+        jdbc.update("DELETE FROM suggestions WHERE id = ?", id);
     }
 
     @Transactional

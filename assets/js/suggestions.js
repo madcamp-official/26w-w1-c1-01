@@ -25,6 +25,10 @@ const suggestions = (() => {
   document.addEventListener('keydown',event=>{
    if(['Tab','Enter',' '].includes(event.key))pointerFocus(false);
   },true);
+  modal.oncancel=event=>{if(!canClose())event.preventDefault()};
+  window.addEventListener('beforeunload',event=>{
+   if(modal.open&&dirty()){event.preventDefault();event.returnValue=''}
+  });
   $('#newSuggestion').onclick=()=>currentUser?compose():login();
   $('#boardSearch').onsubmit=event=>{
    event.preventDefault();
@@ -196,12 +200,26 @@ const suggestions = (() => {
   return button;
  }
 
+ let dirty=()=>false;
+ function canClose(){
+  if(!modal.open)return true;
+  if(modal.hasAttribute('aria-busy'))return false;
+  return !dirty()||window.confirm('작성 중인 건의를 지우고 닫을까요?');
+ }
+
+ function close(){
+  if(!canClose())return false;
+  modal.close();
+  return true;
+ }
+
  function frame(title){
+  dirty=()=>false;
   modal.onclose=null;
   modal.innerHTML=`<div class="writer-top"><h2 id="suggestionTitle">${title}</h2>
    <button aria-label="건의 창 닫기">${icon('close')}</button></div>
    <div class="suggestion-body"></div><div class="suggestion-error" role="alert"></div>`;
-  $('.writer-top button',modal).onclick=()=>modal.close();
+  $('.writer-top button',modal).onclick=close;
   modal.showModal();
   modal.scrollTop=0;
   return $('.suggestion-body',modal);
@@ -259,11 +277,20 @@ const suggestions = (() => {
    fields.title.focus();
   });
   types[0].click();
-  $('.confirm button',form).onclick=()=>modal.close();
+  const values=()=>({
+   kind:$('[data-kind][aria-pressed=true]',form).dataset.kind,
+   title:fields.title.value,details:fields.details.value,nickname:fields.nickname.value
+  });
+  const initial=JSON.stringify(values());
+  dirty=()=>initial!==JSON.stringify(values());
+  $('.confirm button',form).onclick=close;
+  // A retry must identify the same write, even when its first response was lost.
+  const requestId=crypto.randomUUID();
   form.onsubmit=async event=>{
    event.preventDefault();
-   const input={kind:$('[data-kind][aria-pressed=true]',form).dataset.kind};
-   for(const name of ['title','details','nickname'])input[name]=fields[name].value.trim();
+   if(modal.hasAttribute('aria-busy'))return;
+   const input={...values(),requestId};
+   for(const name of ['title','details','nickname'])input[name]=input[name].trim();
    const error=$('.suggestion-error',modal);
    if(!input.title||!input.nickname){
     error.textContent='건의 내용과 공개 닉네임을 입력해 주세요.';
@@ -271,17 +298,27 @@ const suggestions = (() => {
     return;
    }
    const submit=$('[type=submit]',form);
-   submit.disabled=true;
+   const label=submit.textContent;
+   error.textContent='';
+   modal.setAttribute('aria-busy','true');
+   for(const control of $$('button,input,textarea',modal))control.disabled=true;
+   submit.textContent='저장 중…';
    try{
     await api('/suggestions','POST',input);
-    if(!form.isConnected||!modal.open)return;
-    q='';sort='latest';
-    navigate('suggestions');
-    notify('건의를 올렸어요.');
    }catch(e){
-    error.textContent=e.status===401?'다시 로그인해 주세요.':'건의를 올리지 못했어요. 내용을 확인하고 다시 시도해 주세요.';
-    submit.disabled=false;
+    error.textContent=e.status===401?'다시 로그인해 주세요.':
+     e.status===409?'같은 요청으로 저장된 글이 있어요. 내 건의에서 확인해 주세요.':
+     e.status===400?'입력한 내용을 확인해 주세요.':'저장 결과를 확인하지 못했어요. 그대로 다시 누르면 중복 없이 확인할 수 있어요.';
+    return;
+   }finally{
+    modal.removeAttribute('aria-busy');
+    for(const control of $$('button,input,textarea',modal))control.disabled=false;
+    submit.textContent=label;
    }
+   dirty=()=>false;
+   q='';sort='latest';
+   navigate('suggestions');
+   notify('건의를 올렸어요.');
   };
  }
 
@@ -321,5 +358,5 @@ const suggestions = (() => {
   };
  }
 
- return {init,render};
+ return {init,render,close};
 })();

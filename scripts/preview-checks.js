@@ -297,7 +297,7 @@ async function checkSuggestions(app,find,check) {
   const post = {id:1,nickname:'<새싹>',kind:'term',title:'버튼',details:'<b>눌러 보기</b>',
     createdAt:'2027-01-01T12:00:00Z',votes:2,voted:false,mine:false,views:0};
   const items = [post];
-  let admin = false, query;
+  let admin = false, query, retryId, finishWrite;
   app.api = async (path,method,body) => {
     if (path.startsWith('/suggestions?')) {
       query = new URLSearchParams(path.split('?')[1]);
@@ -307,7 +307,13 @@ async function checkSuggestions(app,find,check) {
         items:query.get('status') === 'applied' ? applied : open};
     }
     if (path === '/suggestions' && method === 'POST') {
-      items.push({...post,...body,mine:true,id:2});
+      if (!retryId) {
+        retryId = body.requestId;
+        items.push({...post,...body,mine:true,id:2});
+        await new Promise(resolve => {finishWrite = resolve});
+        throw Error('lost response');
+      }
+      check(body.requestId === retryId, '같은 작성 요청 ID로 재시도');
       return items[1];
     }
     if (path === '/suggestions/1/views' && method === 'POST') {
@@ -372,6 +378,17 @@ async function checkSuggestions(app,find,check) {
   await click('[data-kind="meaning"]');
   find('#suggestionDialog [name="title"]').value = '  눌렀을 때 반응하는 동작  ';
   find('#suggestionDialog [name="nickname"]').value = '구름';
+  const originalConfirm = app.confirm;
+  app.confirm = () => false;
+  await click(close);
+  app.confirm = originalConfirm;
+  check(modal.open && find('#suggestionDialog [name="title"]').value.trim(),'창 닫기 취소 시 초안 유지');
+  await click('#suggestionDialog [type="submit"]');
+  check(retryId && find(close).disabled && find('#suggestionDialog textarea').disabled
+    && !modal.dispatchEvent(new app.Event('cancel',{cancelable:true})), '전송 중 변경과 닫기 차단');
+  finishWrite();
+  await new Promise(resolve => setTimeout(resolve,10));
+  check(modal.open && !find(close).disabled && find('.suggestion-error').textContent,'응답 유실 후 재시도 안내');
   await click('#suggestionDialog [type="submit"]');
   check(!modal.open && items[1].title === '눌렀을 때 반응하는 동작' && items[1].kind === 'meaning'
     && items[1].nickname === '구름' && query.get('sort') === 'latest'

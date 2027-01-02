@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,7 +40,7 @@ public class SuggestionService {
     public record Input(@NotBlank @Size(max = 20) String nickname,
                         @NotBlank @Pattern(regexp = "term|meaning") String kind,
                         @NotBlank @Size(max = 100) String title,
-                        @Size(max = 2000) String details) {}
+                        @Size(max = 2000) String details, UUID requestId) {}
     public record Application(@NotBlank @Size(max = 64) String termId) {}
     public record Entry(long id, String nickname, String kind, String title, String details,
                         Instant createdAt, long views, long votes, boolean mine, boolean voted,
@@ -112,6 +113,24 @@ public class SuggestionService {
 
     @Transactional
     public Entry create(long userId, Input input) {
+        // Serialize retries per author, including concurrent first submissions of the same request.
+        if (input.requestId() != null) {
+            jdbc.queryForObject("SELECT id FROM users WHERE id = ? FOR UPDATE", Long.class, userId);
+            var previous = jdbc.queryForList("""
+                    SELECT suggestion_id FROM suggestion_requests WHERE user_id = ? AND request_id = ?
+                    """, Long.class, userId, input.requestId().toString());
+            if (!previous.isEmpty()) {
+                Long existingId = previous.get(0);
+                if (existingId == null) throw new ResponseStatusException(HttpStatus.CONFLICT);
+                var existing = entry(existingId, userId);
+                if (!existing.kind().equals(input.kind()) || !existing.title().equals(input.title().strip())
+                        || !existing.nickname().equals(input.nickname().strip())
+                        || !existing.details().equals(input.details() == null ? "" : input.details().strip())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT);
+                }
+                return existing;
+            }
+        }
         var key = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
@@ -124,7 +143,12 @@ public class SuggestionService {
             statement.setString(5, input.details() == null ? "" : input.details().strip());
             return statement;
         }, key);
-        return entry(key.getKey().longValue(), userId);
+        long id = key.getKey().longValue();
+        if (input.requestId() != null) {
+            jdbc.update("INSERT INTO suggestion_requests (user_id, request_id, suggestion_id) VALUES (?, ?, ?)",
+                    userId, input.requestId().toString(), id);
+        }
+        return entry(id, userId);
     }
 
     private Entry entry(long id, Long viewer) {

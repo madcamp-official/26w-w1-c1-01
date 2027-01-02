@@ -99,3 +99,13 @@ CREATE TABLE IF NOT EXISTS `suggestion_votes` (
   FOREIGN KEY (`suggestion_id`) REFERENCES `suggestions` (`id`) ON DELETE CASCADE,
   FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 );
+
+-- 등록 응답이 유실되어도 동일한 작성 요청으로 새 글을 만들지 않는다.
+CREATE TABLE IF NOT EXISTS `suggestion_requests` (
+  `user_id` bigint NOT NULL,
+  `request_id` varchar(36) NOT NULL,
+  `suggestion_id` bigint,
+  PRIMARY KEY (`user_id`, `request_id`),
+  FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`suggestion_id`) REFERENCES `suggestions` (`id`) ON DELETE SET NULL
+);

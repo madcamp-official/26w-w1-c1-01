@@ -168,7 +168,10 @@ function render(){
  renderGrid();
 }
 function navigate(next,push=true){
- $('#suggestionDialog').close();
+ if(!suggestions.close()){
+  if(!push)history.pushState(null,'','#'+page);
+  return;
+ }
  page=Object.hasOwn(pages,next)?next:'find';filter=-1;limit=12;
  if(page==='find')discovery().value='';
  const hash=page==='find'?'#home':'#'+page;
@@ -191,7 +194,10 @@ function bindNavigation(){
 for(const d of [dialog,$('#writer'),$('#suggestionDialog')])d.onclick=e=>{
  if(e.target!==d)return;
  const r=d.getBoundingClientRect();
- if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){
+  if(d.id==='suggestionDialog')suggestions.close();
+  else d.close();
+ }
 };
 
 

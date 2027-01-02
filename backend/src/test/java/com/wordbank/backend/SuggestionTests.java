@@ -121,6 +121,18 @@ class SuggestionTests {
     }
 
     @Test
+    void retriesAreScopedToOneAuthorAndOneSubmission() throws Exception {
+        String input = INPUT.replace("12345", "12345, \"requestId\":\"" + id + "\"");
+        int post = create(input);
+        org.junit.jupiter.api.Assertions.assertEquals(post, create(input));
+        mvc.perform(board()).andExpect(jsonPath("$.openCount").value(1));
+        mvc.perform(post(BOARD).with(author).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(input))
+                .andExpect(status().isConflict());
+        mvc.perform(post(BOARD).with(voter).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(input))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.id", not(post)));
+    }
+
+    @Test
     void votesArePerAccountAndSortsAreIndependent() throws Exception {
         int popular = create(INPUT);
         int viewed = create(INPUT);

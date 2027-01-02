@@ -1,5 +1,6 @@
 package com.wordbank.backend.catalog;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,9 +16,25 @@ import org.springframework.web.server.ResponseStatusException;
 public class CatalogRepository {
     private final JdbcTemplate jdbc;
 
-    public record Category(String slug, String name, String description, List<String> groups) {}
-    public record Term(String id, String page, int group, String ko, String en, String desc,
-                       String extra, String cue, String request, boolean visual) {}
+    @Schema(description = "용어 카테고리")
+    public record Category(
+        @Schema(description = "카테고리 슬러그", example = "usability") String slug,
+        @Schema(description = "카테고리 이름", example = "사용성") String name,
+        @Schema(description = "카테고리 설명") String description,
+        @Schema(description = "카테고리의 용어 그룹 목록", example = "[\"입력과 선택\"]") List<String> groups) {}
+
+    @Schema(description = "용어 상세 정보")
+    public record Term(
+        @Schema(description = "용어 슬러그", example = "button") String id,
+        @Schema(description = "카테고리 슬러그", example = "interaction") String page,
+        @Schema(description = "카테고리 내 그룹 정렬 번호", example = "1") int group,
+        @Schema(description = "한국어 용어", example = "버튼") String ko,
+        @Schema(description = "영어 용어", example = "Button") String en,
+        @Schema(description = "용어 설명") String desc,
+        @Schema(description = "추가 키워드") String extra,
+        @Schema(description = "검색 힌트") String cue,
+        @Schema(description = "AI 요청 문구") String request,
+        @Schema(description = "시각적 예시 포함 여부", example = "true") boolean visual) {}
 
     public List<Category> categories() {
         Map<String, Category> pages = new LinkedHashMap<>();

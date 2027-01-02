@@ -133,6 +133,7 @@
 | GET, POST | `/prompts` | 저장한 목록 조회, 새 프롬프트 저장 | 필요 |
 | GET, PUT, DELETE | `/prompts/{id}` | 저장한 프롬프트 조회, 수정, 삭제 | 필요 |
 | GET | `/suggestions?status=open&sort=votes&page=0` | 건의 목록과 양쪽 게시판 글 수. 상태는 `open`, `applied`, 정렬은 `votes`, `views`, `latest`, 반영 탭 전용 `applied`를 지원합니다. 페이지당 15건입니다. | 공개 |
+| POST | `/suggestions/ranking?page=0` | 내 추천 변경 전 순서대로 미반영 목록 조회. 검색어와 내 건의 필터를 함께 사용할 수 있습니다. | 필요 |
 | POST | `/suggestions` | 건의 등록. `kind`는 `term` 또는 `meaning`, `title`은 100자, `nickname`은 20자, 선택 항목인 `details`는 2,000자까지입니다. | 필요 |
 | GET | `/suggestions/{id}` | 조회 수와 읽음 여부를 변경하지 않고 상세 내용 반환 | 공개 |
 | PUT, DELETE | `/suggestions/{id}?revision=0` | 미반영 글 수정 또는 삭제. 수정할 때는 등록과 같은 형식의 본문을 보냅니다. | 작성자 |
@@ -140,7 +141,7 @@
 | PUT, DELETE | `/suggestions/{id}/vote` | 추천, 추천 취소 | 필요 |
 | PUT, DELETE | `/suggestions/{id}/application?revision=0` | PUT 본문 `{"termId":"carousel"}`로 블록 연결, DELETE로 반영 취소 | 개발자 |
 
-건의 목록에는 검색어 `q`와 로그인 전용 `mine=true`를 추가할 수 있습니다. 추천순에서 현재 탭이 새로고침 전까지 순위를 유지할 때는 내 추천 상태가 바뀐 글의 ID를 `deferredVotes=12,23`처럼 전달합니다. 이 값은 정렬에만 사용됩니다.
+건의 목록에는 검색어 `q`와 로그인 전용 `mine=true`를 추가할 수 있습니다. 현재 탭에서 내 추천 상태가 바뀌면 새로고침 전까지 `POST /suggestions/ranking`의 JSON 본문에 `{"deferredVotes":[12,23]}`처럼 글 ID 목록을 담아 순서를 유지합니다. 이 요청은 목록만 조회하며 표시되는 추천 수에는 최신 값이 적용됩니다.
 
 등록 시 클라이언트가 한 번 생성한 UUID를 `requestId`로 보냅니다. 같은 계정과 ID로 동일한 내용을 다시 보내면 기존 글이 반환됩니다. 다른 내용이거나 글이 삭제됐다면 HTTP 409를 반환합니다. 수정, 삭제, 반영, 반영 취소 시에는 상세 응답의 `revision`을 사용합니다. 다른 창에서 글이나 연결을 변경해 버전이 달라졌다면 최신 글을 다시 확인하세요.
 

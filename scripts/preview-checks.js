@@ -388,15 +388,19 @@ async function checkSuggestions(app,find,check) {
   const post = {id:1,revision:0,nickname:'<새싹>',kind:'term',title:'버튼',details:'<b>눌러 보기</b>',
     createdAt:'2027-01-01T12:00:00Z',votes:2,voted:false,mine:false,views:0};
   const items = [post];
-  let admin = false, query, retryId, finishWrite;
+  let admin = false, query, retryId, finishWrite, ranking;
   app.api = async (path,method,body) => {
     if (path === '/users/me/suggestion-notifications') return 0;
+    if (path.startsWith('/suggestions/ranking?')) {
+      ranking = {path,method,body};
+      return {openCount:1,appliedCount:0,pageSize:15,items:[{...post}],nickname:'',canApply:admin};
+    }
     if (path.startsWith('/suggestions?')) {
       query = new URLSearchParams(path.split('?')[1]);
       const applied = items.filter(item => item.termId);
       const open = items.filter(item => !item.termId);
       return {openCount:open.length,appliedCount:applied.length,pageSize:15,nickname:'',canApply:admin,
-        items:query.get('status') === 'applied' ? applied : open};
+        items:(query.get('status') === 'applied' ? applied : open).map(item=>({...item}))};
     }
     if (path === '/suggestions' && method === 'POST') {
       if (!retryId) {
@@ -481,6 +485,16 @@ async function checkSuggestions(app,find,check) {
   check(post.votes === 2 && !post.voted,'목록 추천 취소');
   check(query === originalQuery && originalRow === find('#suggestionList li')
     && originalVote === find('#suggestionList .suggestion-vote'), '추천과 취소 시 목록과 버튼 위치 고정');
+  await click('#boardSort [data-sort="votes"]');
+  await click('#suggestionList .suggestion-vote');
+  find('#boardSearch input').value = '버튼';
+  await click('#boardSearch button');
+  check(ranking?.method === 'POST' && ranking.body.deferredVotes.join() === '1'
+    && !ranking.path.includes('deferredVotes') && ranking.path.includes('q='), '기존 추천순을 요청 본문으로 유지');
+  await click('#suggestionList .suggestion-vote');
+  find('#boardSearch input').value = '';
+  await click('#boardSearch button');
+  check(!post.voted && query.get('sort') === 'votes' && !query.has('deferredVotes'), '원상 복귀 후 기본 정렬 사용');
   await click('#newSuggestion');
   await click('[data-kind="meaning"]');
   find('#suggestionDialog [name="title"]').value = '  눌렀을 때 반응하는 동작  ';

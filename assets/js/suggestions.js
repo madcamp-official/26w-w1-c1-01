@@ -178,11 +178,13 @@ const suggestions = (() => {
   list.setAttribute('aria-busy','true');
   if(!list.children.length)status.textContent='건의를 불러오고 있어요.';
   try{
-   const query=new URLSearchParams({status:applied?'applied':'open',sort,page:index});
-   if(!applied&&sort==='votes'&&deferredVotes.size)query.set('deferredVotes',[...deferredVotes].join(','));
+   const query=new URLSearchParams({page:index});
    if(q)query.set('q',q);
    if(mine)query.set('mine','true');
-   const result=await api('/suggestions?'+query);
+   const personalOrder=!applied&&sort==='votes'&&deferredVotes.size>0;
+   const result=personalOrder
+    ?await api('/suggestions/ranking?'+query,'POST',{deferredVotes:[...deferredVotes]})
+    :await api(`/suggestions?status=${applied?'applied':'open'}&sort=${sort}&${query}`);
    if(ticket!==request||board.hidden)return;
    refreshNotice();
    canApply=result.canApply;

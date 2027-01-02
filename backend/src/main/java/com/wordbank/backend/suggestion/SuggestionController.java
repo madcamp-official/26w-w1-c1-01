@@ -2,6 +2,9 @@ package com.wordbank.backend.suggestion;
 
 import com.wordbank.backend.user.UserService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -22,10 +25,21 @@ public class SuggestionController {
                                          @RequestParam(defaultValue = "votes") String sort,
                                          @RequestParam(defaultValue = "0") int page,
                                          @RequestParam(defaultValue = "") String q,
-                                         @RequestParam(defaultValue = "false") boolean mine,
-                                         @RequestParam(defaultValue = "") List<Long> deferredVotes) {
+                                         @RequestParam(defaultValue = "false") boolean mine) {
         return suggestions.list(principal == null ? null : users.idOf(principal), principal,
-                status, sort, page, q, mine, deferredVotes);
+                status, sort, page, q, mine, List.of());
+    }
+
+    public record Ranking(@NotEmpty List<@NotNull @Positive Long> deferredVotes) {}
+
+    // The changed vote IDs can outgrow a URL. Only a signed-in reader has a personal vote order.
+    @PostMapping("/ranking")
+    public SuggestionService.Board ranking(@AuthenticationPrincipal OAuth2User principal,
+                                            @RequestParam(defaultValue = "0") int page,
+                                            @RequestParam(defaultValue = "") String q,
+                                            @RequestParam(defaultValue = "false") boolean mine,
+                                            @Valid @RequestBody Ranking order) {
+        return suggestions.list(users.idOf(principal), principal, "open", "votes", page, q, mine, order.deferredVotes());
     }
 
     @PostMapping

@@ -8,7 +8,7 @@ let csrfToken;
 let writes = Promise.resolve();
 let syncFailed = false;
 
-async function api(path, method='GET', body) {
+async function api(path, method='GET', body, retried=false) {
   const headers = {};
   if (method !== 'GET') {
     csrfToken ??= api('/auth/csrf').catch(error => { csrfToken = null; throw error; });
@@ -21,6 +21,14 @@ async function api(path, method='GET', body) {
     signal:AbortSignal.timeout(10000), body:JSON.stringify(body)
   });
   if (!response.ok) {
+    if ([401,403].includes(response.status) && path !== '/users/me' && path !== '/auth/csrf') {
+      csrfToken = null;
+      await checkSession();
+      // Only retry a public view rejected before it reached the controller.
+      if (!retried && response.status === 403 && method === 'POST' && path.endsWith('/views')) {
+        return api(path, method, body, true);
+      }
+    }
     const error = new Error('HTTP '+response.status);
     error.status = response.status;
     throw error;
@@ -48,8 +56,9 @@ function persist(path, method, body) {
     }
     return;
   }
+  const owner = currentUser;
   writes = writes.then(async () => {
-    if (syncFailed) return;
+    if (syncFailed || owner !== currentUser) return;
     await api(path, method, body);
   }).catch(() => showSyncError('계정에 변경 사항을 저장하지 못했어요. 다시 불러오면 저장된 기록으로 돌아갑니다.'));
 }
@@ -61,10 +70,15 @@ async function loadAccount() {
     if (error.status && ![401,404].includes(error.status)) showSyncError('로그인 상태를 확인할 수 없어요.');
     return;
   }
+  await loadRecords(currentUser);
+}
+
+async function loadRecords(user) {
   try {
     const [bookmarks, progress] = await Promise.all([
       api('/bookmarks'), api('/progress')
     ]);
+    if (user !== currentUser) return;
     saved = new Set(bookmarks);
     done = new Set(progress);
   } catch {
@@ -80,6 +94,63 @@ function loadGuest() {
   } catch { /* Keep the empty in-memory guest state if storage is unavailable. */ }
 }
 
+// Send only an invalidation signal. Each tab checks its own session and CSRF token.
+function announceSession() {
+  try { localStorage.setItem('wordbank-session', String(Date.now())); } catch {}
+}
+
+let sessionCheck;
+function checkSession() {
+  csrfToken = null;
+  sessionCheck ??= reconcileSession().finally(() => { sessionCheck = null; });
+  return sessionCheck;
+}
+
+async function reconcileSession() {
+  let account;
+  try {
+    account = await api('/users/me');
+  } catch (error) {
+    if (error.status !== 401) return;
+    account = null;
+  }
+  if (currentUser?.accountId === account?.accountId) return;
+  const previous = currentUser;
+  currentUser = account;
+  closeAccountDialog();
+  $('#accountDialog').replaceChildren();
+  showAccount();
+  saved = new Set();
+  done = new Set();
+  syncFailed = false;
+  $('#syncError').hidden = true;
+  if (!account) loadGuest();
+  suggestions.sessionChanged(previous);
+  if (previous) {
+    $('#writer').close();
+    $('#writer').replaceChildren();
+    addingTerms = null;
+    $('#termPicker').hidden = true;
+    editorDirty = false;
+    updatePromptWarning();
+  }
+  if (!$('#catalogView').hidden) renderGrid();
+  if (account) loadRecords(account).then(() => {
+    if (!$('#catalogView').hidden && currentUser === account) renderGrid();
+  });
+}
+
+function watchSession() {
+  window.addEventListener('storage', event => {
+    if (event.key === 'wordbank-session') checkSession();
+  });
+  window.addEventListener('pageshow', event => { if (event.persisted) checkSession(); });
+  try {
+    if (sessionStorage.getItem('wordbank-sign-in') && currentUser) announceSession();
+    sessionStorage.removeItem('wordbank-sign-in');
+  } catch {}
+}
+
 function signIn(input,write=false) {
   if (picks.size) {
     const draft = input ?? {title:draftTitle, content:currentDraftText(), items:promptItems(picks)};
@@ -91,9 +162,16 @@ function signIn(input,write=false) {
     updatePromptWarning(false);
   }
   try {
-    if (page === 'suggestions' || page === 'applied') sessionStorage.setItem('pending-board',JSON.stringify({...suggestions.state(),write}));
+    sessionStorage.setItem('wordbank-sign-in','1');
+    const pending = suggestions.loginState(write);
+    if (pending) sessionStorage.setItem('pending-board',JSON.stringify(pending));
     else sessionStorage.removeItem('pending-board');
-  } catch {}
+  } catch {
+    if (!window.confirm('건의 화면과 초안을 임시 보관할 수 없어요. 그래도 로그인할까요?')) {
+      updatePromptWarning();
+      return;
+    }
+  }
   location.href = API_ORIGIN+'/oauth2/authorization/google';
 }
 
@@ -102,6 +180,7 @@ async function signOut() {
   try {
     await writes;
     await api('/auth/logout','POST');
+    announceSession();
     updatePromptWarning(false);
     location.reload();
   } catch {

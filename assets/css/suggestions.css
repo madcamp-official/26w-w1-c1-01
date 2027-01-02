@@ -1,9 +1,9 @@
 nav [data-page=suggestions]:is(:hover,.active) svg{fill:#cfbaff}
 :is(#suggestionBoard,#suggestionDialog).pointer-focus button:focus-visible{outline:none}
-nav [data-unread]::after{content:attr(data-unread);position:absolute;top:4px;right:-7px;padding:1px 5px;border:1px solid white;border-radius:20px;font-size:.74rem;line-height:1.25;font-weight:700;background:#7132b8;color:white}
+nav [data-unread]::before{content:attr(data-unread);position:absolute;top:4px;right:-7px;padding:1px 5px;border:1px solid white;border-radius:20px;font-size:.74rem;line-height:1.25;font-weight:700;background:#7132b8;color:white}
 #applicationNotice{padding:10px 14px;margin-bottom:16px;border-radius:12px;text-align:left;background:#ede5ff;color:#4c3279}
 .suggestion-meta em.new-application{background:#ede5ff;color:#4c3279}
-@media(max-width:880px){nav [data-unread]::after{top:-7px;right:-4px}}
+@media(max-width:880px){nav [data-unread]::before{top:-7px;right:-4px}}
 .to-board{--accent:white;margin:8px}
 .term-credit{display:flex;align-items:center;gap:6px;margin-top:10px;color:#514365;font-size:.88rem;font-weight:600;overflow-wrap:anywhere}
 .term-credit svg{fill:#e4d9ff}

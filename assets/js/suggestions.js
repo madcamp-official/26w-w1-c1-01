@@ -93,6 +93,42 @@ const suggestions = (() => {
   $('#accountDialog p').textContent='로그인하면 용어를 건의하고 다른 사람의 건의를 추천할 수 있어요.';
  }
 
+ let draftSnapshot=null,suspended=null;
+ function loginState(write){
+  if(board.hidden&&!suspended)return null;
+  if(suspended)return {...suspended.board,draft:suspended.draft};
+  return {...state(),write};
+ }
+
+ function sessionChanged(previous){
+  const id=selected;
+  if(previous&&modal.open&&draftSnapshot){
+   suspended={board:state(),draft:draftSnapshot()};
+  }
+  const draft=suspended?.draft;
+  modal.close();
+  modal.replaceChildren();
+  modal.removeAttribute('aria-busy');
+  selected=null;
+  dirty=()=>false;
+  draftSnapshot=null;
+  nickname=currentUser?.suggestionNickname||'';
+  canApply=false;
+  updateNotice();
+  if(board.hidden)return;
+  list.replaceChildren();
+  render(index).then(loaded=>{
+   if(!loaded||modal.open)return;
+   if(draft&&currentUser?.accountId===draft.accountId){
+    suspended=null;
+    compose(draft.item,draft);
+   }else if(!currentUser&&draft){
+    login(true);
+    $('#accountDialog p').textContent='로그인이 만료됐어요. 같은 계정으로 다시 로그인하면 작성 중인 건의를 이어 쓸 수 있어요.';
+   }else if(id)open(id,false);
+  });
+ }
+
  function state(){
   return {page,index,sort,q,mine,selected,scroll:window.scrollY};
  }
@@ -112,7 +148,8 @@ const suggestions = (() => {
   const loaded=await render(saved.index);
   if(!loaded||page!==activePage||modal.open)return;
   window.scrollTo(0,saved.scroll);
-  if(saved.write&&currentUser)compose();
+  if(saved.draft&&saved.draft.accountId===currentUser?.accountId)compose(saved.draft.item,saved.draft);
+  else if(saved.write&&currentUser)compose();
   else if(saved.selected)open(saved.selected,false);
  }
 
@@ -306,6 +343,7 @@ const suggestions = (() => {
  }
 
  function frame(title){
+  draftSnapshot=null;
   dirty=()=>false;
   selected=null;
   modal.onclose=null;
@@ -419,7 +457,7 @@ const suggestions = (() => {
   };
  }
 
- function compose(item){
+ function compose(item,draft){
   const body=frame(item?'내 건의 수정':'용어 건의하기');
   body.innerHTML=`<form>
    <div class="writer-tabs" role="group" aria-label="건의 유형">
@@ -456,7 +494,14 @@ const suggestions = (() => {
   dirty=()=>initial!==JSON.stringify(values());
   $('.confirm button',form).onclick=close;
   // A retry must identify the same write, even when its first response was lost.
-  const requestId=item?undefined:crypto.randomUUID();
+  const requestId=item?undefined:(draft?.requestId??crypto.randomUUID());
+  const accountId=currentUser.accountId;
+  if(draft){
+   for(const name of ['title','details','nickname'])fields[name].value=draft.input[name];
+   fields.nickname.oninput();
+   types[draft.input.kind==='meaning'?1:0].click();
+  }
+  draftSnapshot=()=>({accountId,item,input:values(),requestId});
   form.onsubmit=async event=>{
    event.preventDefault();
    if(modal.hasAttribute('aria-busy'))return;
@@ -484,10 +529,13 @@ const suggestions = (() => {
      e.status===400?'입력한 내용을 확인해 주세요.':'저장 결과를 확인하지 못했어요. 그대로 다시 누르면 중복 없이 확인할 수 있어요.';
     return;
    }finally{
-    modal.removeAttribute('aria-busy');
-    for(const control of $$('button,input,textarea',modal))control.disabled=false;
-    submit.textContent=label;
+    if(form.isConnected){
+     modal.removeAttribute('aria-busy');
+     for(const control of $$('button,input,textarea',modal))control.disabled=false;
+     submit.textContent=label;
+    }
    }
+   if(!form.isConnected)return;
    dirty=()=>false;
    if(item){
     render(index);
@@ -546,5 +594,5 @@ const suggestions = (() => {
   };
  }
 
- return {init,enter,state,close,profile};
+ return {init,enter,loginState,sessionChanged,close,profile};
 })();

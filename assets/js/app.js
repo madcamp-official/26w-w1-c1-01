@@ -386,7 +386,10 @@ function showAccount(){
  const profile=$('#profile');
  $('#login').hidden=!!currentUser;
  profile.hidden=!currentUser;
- if(!currentUser)return;
+ if(!currentUser){
+  $('.profile-image',profile).removeAttribute('src');
+  return;
+ }
  const defaultIcon=$('.profile-default',profile);
  const image=$('.profile-image',profile);
  if(currentUser.picture){
@@ -431,6 +434,7 @@ async function start(){
  if(!currentUser)loadGuest();
  showAccount();
  bindNavigation();
+ watchSession();
  let hash=location.hash.slice(1);
  let restore=history.state;
  try{

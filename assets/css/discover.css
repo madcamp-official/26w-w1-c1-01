@@ -35,15 +35,50 @@ nav button{font-size:1rem;gap:6px}
 .promptbar .pick{border:1px solid #cdcec9}
 .pick span{font:1.22rem/1 sans-serif}
 .pick[aria-pressed=true]{background:var(--green);border-color:currentColor}
+.pick:disabled{cursor:default;background:#e5f9d1;border-color:#afc5a1}
+#termPicker{position:sticky;top:0;z-index:4;background:#e5f9d1;border-bottom:var(--line)}
+#termPicker .wrap,.picker-info{display:flex;align-items:center;gap:16px}
+#termPicker .wrap{padding:10px 0}
+.picker-info{flex:1;min-width:0}
+.picker-info strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.picker-info span{flex:none;font-size:.92rem}
+#termPicker button{font-size:.95rem;white-space:nowrap;padding:8px 10px;border-radius:11px}
+#termPicker .cancel-terms:hover{background:white}
+#termPicker .apply-terms{background:var(--green);border:var(--line);box-shadow:1.5px 2px;padding-inline:15px}
+html:has(#termPicker:not([hidden])){scroll-padding-top:80px}
 #writer{width:min(92vw,590px);max-height:90dvh}
 .writer-top{justify-content:space-between;gap:14px;margin-bottom:20px}
 .writer-top button{width:34px;height:34px}
-.basket{gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.basket{gap:6px;flex-wrap:wrap;min-width:0;margin-bottom:16px}
 .basket button{background:#e5f9d1;border:1px solid;border-radius:23px;padding:6px 10px;font-size:.9rem}
+.basket .add-terms{background:white;border-style:dashed;gap:4px}
+.basket .add-terms:hover{background:var(--green)}
 #draft{resize:vertical;margin:10px 0 0;width:100%;font:inherit;padding:13px;background:var(--paper);border:1px solid;border-radius:12px;max-height:46dvh}
+.draft-warning{color:#864409;font-size:.9rem;margin:4px 0 12px}
+.draft-warning:not([hidden])+.copy-status:empty{display:none}
 .copy-status{font-size:.92rem;min-height:26px;margin:3px 0 9px}
 #writer .confirm{flex-wrap:wrap}
 #writer .confirm button{padding:9px 14px}
+#syncError{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding:10px 16px;border:1px solid;border-radius:12px;background:#fff4d9}
+#syncError button{text-decoration:underline;flex-shrink:0}
+.writer-tabs{display:flex;gap:4px;padding:4px;border-radius:13px;background:#f0f0ea;margin-bottom:18px}
+.writer-tabs button{flex:1;padding:7px 4px;border-radius:10px;font-size:.94rem}
+.writer-tabs [aria-pressed=true]{background:white;box-shadow:0 1px 3px #191a1930}
+.prompt-name{display:flex;align-items:center;gap:14px;margin-bottom:14px;font-weight:600}
+.prompt-name input{flex:1;min-width:0;padding:9px 13px;border:1px solid;border-radius:11px;font-weight:400}
+.library-status:not(:empty){padding:4px 0 14px}
+#writer[open]:has(.prompt-list){display:flex;flex-direction:column}
+.prompt-list{display:grid;grid-auto-rows:max-content;gap:9px;min-height:0;max-height:min(24rem,50dvh);overflow-y:auto;overscroll-behavior:contain}
+.prompt-list button{display:flex;gap:12px;background:var(--paper);border:1px solid #cccdc8;border-radius:12px;text-align:left;padding:13px}
+.prompt-list button:focus-visible{outline-offset:-3px}
+.prompt-list button:hover{background:var(--tint);border-color:var(--ink)}
+.prompt-list span{flex:1;overflow-wrap:anywhere}
+.prompt-list svg:last-child{transform:rotate(-90deg)}
+.prompt-list+.confirm{margin-top:18px}
+#writer .delete-prompt,#writer .clear-draft{margin-right:auto;color:#a12929;border-color:currentColor;box-shadow:none}
+#writer .close-writer:not(:only-child){border-color:transparent;box-shadow:none}
+#writer .close-writer:not(:only-child):hover{background:#f0f0ea}
+#writer button:disabled{cursor:wait;opacity:.55}
 .explore-grid .adjust{padding-inline:11px;gap:9px;height:56px;font-size:.9rem}
 .explore-grid .adjust button{padding-inline:7px}
 .explore-grid .game-card h2{flex-direction:column}
@@ -176,6 +211,11 @@ nav button{font-size:1rem;gap:6px}
  .finding .hero{padding:30px 0 18px}.finding #intro{font-size:1rem}.discoverline{align-items:flex-start!important}
 }
 @media(max-width:660px){
+ #termPicker .wrap{gap:6px;padding:8px 0}
+ .picker-info{display:block;font-size:.94rem}
+ .picker-info strong{display:block}
+ .picker-info span{font-size:.82rem}
+ #termPicker button,#termPicker .apply-terms{font-size:.87rem;padding:8px}
  nav button svg{display:none}
  nav{gap:10px;justify-content:space-between;overflow-x:auto}
  nav button{font-size:.89rem;padding:0 1px}nav button.active:after{bottom:0}
@@ -193,7 +233,8 @@ nav button{font-size:1rem;gap:6px}
  .tools{gap:7px}.brand{font-size:1.15rem;gap:2px}.brand img{width:32px;height:32px}
  #mine,#login{font-size:.84rem;line-height:1.4rem;padding:7px 9px;gap:5px}#mine b{padding-left:6px}
  nav{gap:8px;scrollbar-width:none}nav button{font-size:.83rem}
- #writer{padding:18px}#writer .confirm button{font-size:.9rem;padding:8px 10px}
+ #writer{padding:18px}#writer .confirm{gap:7px}#writer .confirm button{font-size:.9rem;padding:8px 9px}
+ #writer .copyNow svg{display:none}
 }
 @media(max-width:370px){.bar{width:96%}#mine,#login{padding:6px}#search{width:24px}.tools{gap:3px}.brand{font-size:1rem}}
 @media(prefers-reduced-motion:reduce){.visual *{animation-duration:1ms!important;animation-iteration-count:1!important}}

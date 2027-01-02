@@ -24,33 +24,46 @@ function icon(name,size=21){
  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
 }
 $$('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
-const pages={
- ui:['UI','UI는 사람이 보고 조작하는 화면 요소예요. 직접 눌러 보세요.',['입력과 선택','정보 표시','탐색과 이동']],
- design:['디자인','색과 글자, 모양을 바꾸며 디자인의 차이를 살펴보세요.',['색상','글자','배치와 모양','질감과 효과']],
- motion:['모션','블록을 눌러 움직임을 확인하고 원하는 동작을 프롬프트에 담아 보세요.',['반응','화면 전환','강조와 반복']],
- code:['프로그래밍','값을 바꾸고 결과를 보며 코드가 어떻게 작동하는지 알아보세요.',['데이터','실행 흐름','연산']],
- game:['게임 디자인','가운데 선을 좌우로 움직여 같은 장면의 적용 전후를 비교해 보세요.',['표면과 빛','절차적 생성','화면 효과']],
- saved:['북마크','다시 보고 싶은 용어를 모아 두는 곳이에요.',['UI','디자인','모션','프로그래밍','게임 디자인']]
-};
-const categories=Object.keys(pages).filter(key=>key!=='saved');
-pages.find=['홈','원하는 모습을 검색하고 AI에게 건넬 프롬프트를 만들어 보세요.',[]];
-const cardColors=['mint','lilac','butter','sky','pink','peach','butter','mint','lilac','peach','sky','pink'];
-const terms=termGroups.flatMap(({page,visual=false,items})=>
- items.map((item,index)=>{
-  const color=cardColors[index%cardColors.length];
-  // 기존 검색 순위를 유지하도록 시각 예시에서는 검색 표현을 별칭으로도 사용합니다.
-  const extra=item.extra??(visual?item.cue:'');
-  const keywords=[item.ko,item.en,extra,item.cue,item.desc].join(' ');
-  return {...item,page,visual,color,extra,keywords};
- })
-);
-const savedKey='wordbank-v1';
-function readState(){
- try{return JSON.parse(localStorage.getItem(savedKey))||{}}catch{return {}}
+function escapeHtml(text) {
+ return String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+  .replaceAll('"','&quot;').replaceAll("'",'&#39;');
 }
-const state=readState(), saved=new Set(state.saved), done=new Set(state.done);
-function persist(){
- try{localStorage.setItem(savedKey,JSON.stringify({saved:[...saved],done:[...done]}))}catch{notify('이 브라우저에서는 기록이 이번 방문 동안만 유지돼요.')}
+const pages={
+ find:['홈','원하는 모습을 검색하고 AI에게 건넬 프롬프트를 만들어 보세요.',[]],
+ saved:['북마크','다시 보고 싶은 용어를 모아 두는 곳이에요.',[]]
+};
+let categories=[],terms=[],saved=new Set(),done=new Set();
+const cardColors=['mint','lilac','butter','sky','pink','peach','butter','mint','lilac','peach','sky','pink'];
+
+async function loadCatalog(){
+ let sections,items;
+ try{
+  [sections,items]=await Promise.all([api('/categories'),api('/terms')]);
+  if(!sections.length || !items.length)throw Error('Empty catalog');
+ }catch{
+  // Only the standalone preview needs the local seed data.
+  await new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src='data/terms.js?v=5';
+   script.onload=resolve;
+   script.onerror=reject;
+   document.head.append(script);
+  });
+  sections=Object.entries(catalogPages).map(([slug,[name,description,groups]])=>({slug,name,description,groups}));
+  items=termGroups.flatMap(({page,visual=false,items})=>items.map(item=>({...item,page,visual})));
+ }
+ categories=sections.map(section=>section.slug);
+ for(const {slug,name,description,groups} of sections)pages[slug]=[name,description,groups];
+ pages.saved[2]=sections.map(section=>section.name);
+ const colors=new Map();
+ terms=items.map(item=>{
+  const key=item.page+'-'+item.visual;
+  const index=colors.get(key)||0;
+  colors.set(key,index+1);
+  const extra=item.extra??(item.visual?item.cue:'');
+  const keywords=[item.ko,item.en,extra,item.cue,item.desc].join(' ');
+  return {...item,color:cardColors[index%cardColors.length],extra,keywords};
+ });
 }
 let page='ui',filter=-1,noticeTimer;
 const grid=$('.grid'), dialog=$('#popup');
@@ -66,7 +79,7 @@ function progress(){
 }
 function mark(t,card){
  if(done.has(t.id))return;
- done.add(t.id);persist();progress();badge(card,t);
+ done.add(t.id);persist('/progress/'+encodeURIComponent(t.id),'PUT');progress();badge(card,t);
 }
 function badge(card,t){
  $('.done',card).innerHTML=done.has(t.id)?icon('check',16)+'체험 완료':'';
@@ -82,18 +95,18 @@ function makeCard(t){
  const card=document.createElement('article');
  card.className=t.color;
  if(t.visual)card.classList.add('visual','visual-'+t.id);card.id='term-'+t.id;card.tabIndex=-1;card.setAttribute('aria-labelledby','title-'+t.id);
- card.innerHTML=`<div class="stage"><span class="done"></span><div class="demo ${t.page}"></div></div><div class="copy"><div class="title"><h2 id="title-${t.id}">${t.ko}<small lang="en">${t.en}</small></h2><button class="save" aria-label="${t.ko} 북마크" aria-pressed="${saved.has(t.id)}">${icon('bookmark',23)}</button></div><p>${t.desc}</p></div>`;
+ card.innerHTML=`<div class="stage"><span class="done"></span><div class="demo ${escapeHtml(t.page)}"></div></div><div class="copy"><div class="title"><h2 id="title-${escapeHtml(t.id)}">${escapeHtml(t.ko)}<small lang="en">${escapeHtml(t.en)}</small></h2><button class="save" aria-label="${escapeHtml(t.ko)} 북마크" aria-pressed="${saved.has(t.id)}">${icon('bookmark',23)}</button></div><p>${escapeHtml(t.desc)}</p></div>`;
  $('.save',card).onclick=e=>{
   const was=saved.has(t.id);
   if(was)saved.delete(t.id);else saved.add(t.id);
   e.currentTarget.setAttribute('aria-pressed',!was);
   notify(was?`${t.ko} 항목을 북마크에서 뺐어요.`:`${t.ko} 항목을 북마크에 담았어요.`);
-  persist();
+  persist('/bookmarks/'+encodeURIComponent(t.id),was?'DELETE':'PUT');
   if(page==='saved'){card.remove();progress();if(!grid.children.length)renderGrid()}
  };
  if(t.page==='game'){card.classList.add('game-card');$('.title',card).insertBefore($('.done',card),$('.save',card))}
  badge(card,t);
- demo($('.demo',card),t,()=>mark(t,card));
+ demo($('.demo',card),{...t,ko:escapeHtml(t.ko)},()=>mark(t,card));
  promptButtons(t,card);
  return card;
 }
@@ -117,11 +130,11 @@ function render(){
   const selected=b.dataset.page===page;
   b.classList.toggle('active',selected);b.setAttribute('aria-pressed',selected);
  });
- $('h1').innerHTML=page==='find'?'이런 건 <strong>뭐라고</strong> 부르지?':page==='saved'?'내 <strong>북마크</strong>':`${title} 용어 <strong>놀이터</strong>`;
+ $('h1').innerHTML=page==='find'?'이런 건 <strong>뭐라고</strong> 부르지?':page==='saved'?'내 <strong>북마크</strong>':`${escapeHtml(title)} 용어 <strong>놀이터</strong>`;
  $('#intro').textContent=description;
  $('.hero img').src=page==='game'?'assets/images/play-game.svg':'assets/images/play.svg';
  document.title=title+' · 용어블록';
- $('#filters').innerHTML=['전체',...groups].map((s,i)=>`<button class="${filter===i-1?'active':''}" aria-pressed="${filter===i-1}">${s}</button>`).join('');
+ $('#filters').innerHTML=['전체',...groups].map((s,i)=>`<button class="${filter===i-1?'active':''}" aria-pressed="${filter===i-1}">${escapeHtml(s)}</button>`).join('');
  $$('#filters button').forEach((b,i)=>b.onclick=()=>{
   filter=i-1;
   $$('#filters button').forEach(el=>{el.setAttribute('aria-pressed',el===b);el.classList.toggle('active',el===b)});
@@ -136,16 +149,18 @@ function navigate(next,push=true){
  if(push&&location.hash!==hash)history.pushState(null,'',hash);
  render();window.scrollTo(0,0);
 }
-$('nav').innerHTML=categories.map(key=>`<button data-page="${key}">${icon(key)}${pages[key][0]}</button>`).join('');
-$('#saved').dataset.page='saved';
-$$('nav button,#saved').forEach(b=>b.onclick=()=>navigate(b.dataset.page));
-$('.brand').onclick=e=>{e.preventDefault();navigate('find')};
-window.addEventListener('hashchange',()=>{
- const hash=location.hash.slice(1);
- navigate(hash==='home'||hash===''?'find':hash,false);
-});
-$('#reset').onclick=()=>popup('체험 기록을 초기화할까요?','모든 분야의 체험 완료 표시가 사라져요. 북마크는 그대로 유지돼요.','초기화',()=>{done.clear();persist();renderGrid();notify('체험 기록을 초기화했어요.')});
-initDiscovery();
+function bindNavigation(){
+ $('nav').innerHTML=categories.map(key=>`<button data-page="${escapeHtml(key)}">${icon(key)}${escapeHtml(pages[key][0])}</button>`).join('');
+ $('#saved').dataset.page='saved';
+ $$('nav button,#saved').forEach(b=>b.onclick=()=>navigate(b.dataset.page));
+ $('.brand').onclick=e=>{e.preventDefault();navigate('find')};
+ window.addEventListener('hashchange',()=>{
+  const hash=location.hash.slice(1);
+  navigate(hash==='home'||hash===''?'find':hash,false);
+ });
+ $('#reset').onclick=()=>popup('체험 기록을 초기화할까요?','모든 분야의 체험 완료 표시가 사라져요. 북마크는 그대로 유지돼요.','초기화',()=>{done.clear();persist('/progress','DELETE');renderGrid();notify('체험 기록을 초기화했어요.')});
+ initDiscovery();
+}
 for(const d of [dialog,$('#writer')])d.onclick=e=>{
  if(e.target!==d)return;
  const r=d.getBoundingClientRect();
@@ -312,19 +327,8 @@ function demo(box,t,complete){
  case 'compare':stepper(5,0,10,n=>`<code>${n} &gt; 5</code> 는 ${n>5?'참 (true)':'거짓 (false)'}`,'왼쪽 값');break;
  }
 }
-const API_ORIGIN =
-  ['localhost', '127.0.0.1'].includes(window.location.hostname)
-    ? 'http://localhost:8080'
-    : '';
-let currentUser=null;
 function closeAccountDialog(){const d=$('#accountDialog');if(d.open)d.close()}
-async function loadCurrentUser(){
- try{
-  const response=await fetch(`${API_ORIGIN}/api/v1/users/me`,{credentials:'include',cache:'no-store'});
-  currentUser=response.ok?await response.json():null;
- }catch{
-  currentUser=null;
- }
+function showAccount(){
  const profile=$('#profile');
  $('#login').hidden=!!currentUser;
  profile.hidden=!currentUser;
@@ -352,18 +356,8 @@ function openAccountDialog(){
    $('#accountTitle',d).textContent=currentUser.name||'사용자';
    $('#accountEmail',d).textContent=currentUser.email||'';
   }
-  if(!currentUser)$('#googleLogin',d).onclick=()=>{window.location.href=`${API_ORIGIN}/oauth2/authorization/google`};
-  else $('#logout',d).onclick=async()=>{
-   try{
-    const response=await fetch(`${API_ORIGIN}/api/v1/auth/csrf`,{credentials:'include',cache:'no-store'});
-    const data=response.ok?await response.json():null;
-    await fetch(`${API_ORIGIN}/api/v1/auth/logout`,{method:'POST',credentials:'include',headers:data?.headerName&&data?.token?{[data.headerName]:data.token}:{},redirect:'follow'});
-   }finally{
-    closeAccountDialog();
-    await loadCurrentUser();
-    notify('로그아웃했어요.');
-   }
-  };
+  if(!currentUser)$('#googleLogin',d).onclick=()=>signIn();
+  else $('#logout',d).onclick=signOut;
  }
 }
 $('#login').onclick=openAccountDialog;
@@ -375,7 +369,16 @@ for(const d of [$('#accountDialog')]){
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();
  };
 }
-loadCurrentUser();
-const initialHash=location.hash.slice(1);
-navigate(initialHash==='home'||initialHash===''?'find':initialHash,false);
-
+async function start(){
+ document.querySelector('header').inert=true;
+ $('#syncError button').onclick=()=>location.reload();
+ await Promise.all([loadCatalog(),loadAccount()]);
+ if(!currentUser)loadGuest();
+ showAccount();
+ bindNavigation();
+ const hash=location.hash.slice(1);
+ navigate(hash==='home'||hash===''?'find':hash,false);
+ document.querySelector('header').inert=false;
+ resumePrompt();
+}
+start().catch(()=>showSyncError('용어를 불러오지 못했어요. 연결 상태를 확인해 주세요.'));

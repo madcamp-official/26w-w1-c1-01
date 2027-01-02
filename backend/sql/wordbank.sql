@@ -1,0 +1,77 @@
+-- 이름, 이메일, 사진은 /api/v1/users/me에서 Google 로그인 세션으로 조회한다.
+CREATE TABLE IF NOT EXISTS `users` (
+  `id` bigint PRIMARY KEY AUTO_INCREMENT,
+  `google_sub` varchar(255) UNIQUE NOT NULL
+);
+
+-- 분야 탭과 분야별 필터
+CREATE TABLE IF NOT EXISTS `categories` (
+  `id` bigint PRIMARY KEY AUTO_INCREMENT,
+  `slug` varchar(32) UNIQUE NOT NULL,
+  `name` varchar(100) NOT NULL,
+  `description` varchar(500),
+  `sort_order` tinyint NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS `term_groups` (
+  `id` bigint PRIMARY KEY AUTO_INCREMENT,
+  `category_id` bigint NOT NULL,
+  `name` varchar(100) NOT NULL,
+  `sort_order` tinyint NOT NULL,
+  UNIQUE (`category_id`, `sort_order`),
+  FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE CASCADE
+);
+
+-- slug는 data/terms.js의 id, sort_order는 필터 적용 전 전체 용어 순서다.
+CREATE TABLE IF NOT EXISTS `terms` (
+  `id` bigint PRIMARY KEY AUTO_INCREMENT,
+  `slug` varchar(64) UNIQUE NOT NULL,
+  `term_group_id` bigint NOT NULL,
+  `korean_name` varchar(100) NOT NULL,
+  `english_name` varchar(150) NOT NULL,
+  `description` varchar(1000) NOT NULL,
+  `extra_keywords` varchar(500),
+  `search_cues` varchar(1000) NOT NULL,
+  `ai_request` varchar(2000) NOT NULL,
+  `is_visual_example` boolean NOT NULL DEFAULT false,
+  `sort_order` int NOT NULL DEFAULT 0,
+  FOREIGN KEY (`term_group_id`) REFERENCES `term_groups` (`id`) ON DELETE RESTRICT
+);
+
+-- 체험 기록을 초기화해도 북마크는 유지한다.
+CREATE TABLE IF NOT EXISTS `user_bookmarks` (
+  `user_id` bigint NOT NULL,
+  `term_id` bigint NOT NULL,
+  PRIMARY KEY (`user_id`, `term_id`),
+  FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`term_id`) REFERENCES `terms` (`id`) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS `user_term_progress` (
+  `user_id` bigint NOT NULL,
+  `term_id` bigint NOT NULL,
+  PRIMARY KEY (`user_id`, `term_id`),
+  FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`term_id`) REFERENCES `terms` (`id`) ON DELETE CASCADE
+);
+
+-- 사용자가 이름을 붙여 저장한 프롬프트. content에는 전체 편집을 마친 본문을 저장한다.
+CREATE TABLE IF NOT EXISTS `saved_prompts` (
+  `id` bigint PRIMARY KEY AUTO_INCREMENT,
+  `user_id` bigint NOT NULL,
+  `title` varchar(200) NOT NULL CHECK (CHAR_LENGTH(TRIM(`title`)) > 0),
+  `content` mediumtext NOT NULL,
+  FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+);
+
+-- 작성 중인 목록을 변경해도 저장 당시의 용어별 문장과 순서는 유지한다.
+CREATE TABLE IF NOT EXISTS `saved_prompt_items` (
+  `prompt_id` bigint NOT NULL,
+  `term_id` bigint NOT NULL,
+  `position` int NOT NULL,
+  `prompt_text` text NOT NULL,
+  PRIMARY KEY (`prompt_id`, `term_id`),
+  UNIQUE (`prompt_id`, `position`),
+  FOREIGN KEY (`prompt_id`) REFERENCES `saved_prompts` (`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`term_id`) REFERENCES `terms` (`id`) ON DELETE RESTRICT
+);

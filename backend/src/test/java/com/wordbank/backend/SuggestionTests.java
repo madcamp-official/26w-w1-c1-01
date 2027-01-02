@@ -61,6 +61,26 @@ class SuggestionTests {
     }
 
     @Test
+    void timestampsStraddleMidnightInSeoul() throws Exception {
+        int post = create(INPUT);
+        String before = "2027-01-01T14:59:59Z";
+        String after = "2027-01-01T15:00:00Z";
+        try (var connection = jdbc.getDataSource().getConnection()) {
+            if (connection.getMetaData().getDatabaseProductName().equals("MySQL")) {
+                // Generate both instants in MySQL independently of JDBC and the JVM time zone.
+                jdbc.update("UPDATE suggestions SET created_at = FROM_UNIXTIME(?), applied_at = FROM_UNIXTIME(?) WHERE id = ?",
+                        java.time.Instant.parse(before).getEpochSecond(), java.time.Instant.parse(after).getEpochSecond(), post);
+            } else {
+                jdbc.update("UPDATE suggestions SET created_at = ?, applied_at = ? WHERE id = ?",
+                        java.sql.Timestamp.from(java.time.Instant.parse(before)),
+                        java.sql.Timestamp.from(java.time.Instant.parse(after)), post);
+            }
+        }
+        mvc.perform(post(BOARD + "/" + post + "/views").with(csrf()))
+                .andExpect(jsonPath("$.createdAt").value(before)).andExpect(jsonPath("$.appliedAt").value(after));
+    }
+
+    @Test
     void publicReadingAndValidatedWrites() throws Exception {
         mvc.perform(post(BOARD).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(INPUT))
                 .andExpect(status().isUnauthorized());

@@ -47,8 +47,11 @@ public class SecurityConfig {
                         .csrfTokenRequestHandler(csrfTokenRequestHandler))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/index.html", "/assets/**", "/data/terms.js",
-                                "/api/v1/categories", "/api/v1/terms", "/api/v1/suggestions",
-                                "/api/v1/suggestions/{id:[0-9]+}").permitAll()
+                        "/api/v1/categories", "/api/v1/terms",
+                        "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs",
+                        "/v3/api-docs/**", "/swagger-resources/**", "/webjars/**",
+                        "/api/v1/suggestions",
+                        "/api/v1/suggestions/{id:[0-9]+}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/suggestions/*/views").permitAll()
                         .requestMatchers("/", "/error", "/oauth2/**", "/login/**", "/api/v1/auth/csrf").permitAll()
                         .anyRequest().authenticated())

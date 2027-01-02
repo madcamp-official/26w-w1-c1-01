@@ -47,7 +47,7 @@ article:focus:has(.term-credit){outline:3px solid #6245bd;outline-offset:6px}
 .read-suggestion{display:flex;flex-direction:column;align-items:flex-start;width:100%;gap:8px;text-align:left}
 .read-suggestion:hover strong{text-decoration:underline;text-underline-offset:4px}
 .suggestion-head,.suggestion-meta{gap:10px;max-width:100%;overflow-wrap:anywhere}
-.suggestion-head strong{font-weight:750;font-size:1.15rem;letter-spacing:-.045em}
+.suggestion-head strong{font-weight:750;font-size:1.15rem;letter-spacing:-.02em}
 .suggestion-kind{flex:none;font-size:.8rem;border-radius:7px;padding:3px 9px;background:#ede5ff;color:#4c3279;font-weight:700}
 .suggestion-kind.meaning{background:#fff0c0;color:#714907}
 .suggestion-meta{gap:5px 14px;flex-wrap:wrap;font-size:.88rem;color:#646660;font-weight:400}

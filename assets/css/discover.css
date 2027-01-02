@@ -100,11 +100,11 @@ html:has(#termPicker:not([hidden])){scroll-padding-top:80px}
 .fx-glass:after{background:radial-gradient(circle at 30% 20%,#a0f7ff,#538cfa 45%,#6743da);width:88px;height:88px;top:34%;right:19%}
 .glass-panel{transform:translateY(-12px) rotate(-6deg);width:162px;height:92px;z-index:1;display:flex;justify-content:space-between;align-items:flex-end;padding:10px 16px;background:#ffffff38;backdrop-filter:blur(var(--size));-webkit-backdrop-filter:blur(var(--size));border:1.6px solid #fffd;border-radius:15px;box-shadow:0 9px 23px #50428542,inset 1px 1px 2px white}
 .glass-panel i{font-size:2rem;align-self:flex-start;line-height:1}
-.glass-panel b{font-size:1.3rem;letter-spacing:-.04em}
+.glass-panel b{font-size:1.3rem;letter-spacing:-.02em}
 .fx-gradient{background:linear-gradient(var(--angle),#ff826a,#8664fe)}
 .fx-mesh{background:radial-gradient(circle at var(--pos) 35%,#81ffe1,transparent 52%),radial-gradient(circle at 75% var(--pos),#ffadaf,transparent 58%),#a082fc}
 .fx-dots{background:radial-gradient(circle,#272727 1.5px,transparent 1.8px) center/var(--size) var(--size)}
-.fx-stroke,.fx-glow{font:900 3.5rem/1 sans-serif;letter-spacing:-.05em;padding-bottom:22px}
+.fx-stroke,.fx-glow{font:900 3.5rem/1 "Pretendard Variable",sans-serif;letter-spacing:-.02em;padding-bottom:22px}
 .fx-stroke b{-webkit-text-stroke:var(--size) #191a19;color:#ffdf75}
 .fx-glow{background:#1b1832}
 .fx-glow b{color:#dffffb;text-shadow:0 0 var(--size) #00ffcb,0 0 var(--size) #00ffcb,0 0 5px #00ffd8}

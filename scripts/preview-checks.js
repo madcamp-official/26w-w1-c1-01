@@ -326,6 +326,7 @@ async function checkSuggestions(app,find,check) {
       items.pop();
       return;
     }
+    if (path === '/suggestions/1') return {...post};
     if (path === '/suggestions/1/views' && method === 'POST') {
       post.views++;
       return {...post};
@@ -433,9 +434,15 @@ async function checkSuggestions(app,find,check) {
   await click('.suggestion-admin button');
   check(!modal.open && query.get('sort') === 'applied' && query.get('status') === 'applied' && find('.term-link')
     && find('#suggestionList .suggestion-vote').disabled, '반영한 건의 분리와 추천 마감');
-  await click('.term-link');
+  await click('.read-suggestion');
+  const views = post.views;
+  await click('#suggestionDialog .term-link');
   check(board.hidden && find('#term-button .term-credit').textContent.includes(post.nickname+' (2명)')
     && find('#pickedCount').textContent === '1', '연결한 블록으로 이동, 건의자 표시와 프롬프트 유지');
+  app.history.back();
+  for (let i=0;i<50 && !modal.open;i++) await new Promise(resolve=>setTimeout(resolve,10));
+  check(modal.open && !board.hidden && query.get('sort') === 'applied' && post.views === views
+    && find('#suggestionDialog .term-link'), '뒤로 가기에서 상세 복귀와 조회 수 유지');
 }
 
 async function run() {

@@ -237,7 +237,7 @@ function resumePrompt(){
   draftTitle=draft.title;
   edited={source:[...picks.values()].join('\n\n'),value:draft.content};
   picksChanged();
-  openWriter();
+  if(page!=='suggestions'&&page!=='applied')openWriter();
  }catch{notify('작성 중인 문장을 불러오지 못했어요.')}
 }
 

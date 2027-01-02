@@ -80,7 +80,7 @@ function loadGuest() {
   } catch { /* Keep the empty in-memory guest state if storage is unavailable. */ }
 }
 
-function signIn(input) {
+function signIn(input,write=false) {
   if (picks.size) {
     const draft = input ?? {title:draftTitle, content:currentDraftText(), items:promptItems(picks)};
     try {
@@ -91,7 +91,7 @@ function signIn(input) {
     updatePromptWarning(false);
   }
   try {
-    if (page === 'suggestions' || page === 'applied') sessionStorage.setItem('pending-board',page);
+    if (page === 'suggestions' || page === 'applied') sessionStorage.setItem('pending-board',JSON.stringify({...suggestions.state(),write}));
     else sessionStorage.removeItem('pending-board');
   } catch {}
   location.href = API_ORIGIN+'/oauth2/authorization/google';

@@ -9,7 +9,7 @@ const suggestions = (() => {
  const date=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric'});
  const search=document.querySelector('#boardSearch input');
  const myPosts=document.querySelector('#mySuggestions');
- let q='',mine=false;
+ let q='',mine=false,selected=null;
  let sort='votes',index=0,request=0,nickname='',canApply=false;
 
  function init(){
@@ -33,7 +33,7 @@ const suggestions = (() => {
   updateNotice();
   window.addEventListener('focus',refreshNotice);
   window.setInterval(()=>{if(!document.hidden)refreshNotice()},60000);
-  $('#newSuggestion').onclick=()=>currentUser?compose():login();
+  $('#newSuggestion').onclick=()=>currentUser?compose():login(true);
   $('#boardSearch').onsubmit=event=>{
    event.preventDefault();
    q=search.value.trim();
@@ -87,9 +87,33 @@ const suggestions = (() => {
   if(link)link.textContent=count?label+' 보기':'반영된 내 건의 보기';
  }
 
- function login(){
+ function login(write=false){
   openAccountDialog();
+  $('#googleLogin').onclick=()=>signIn(undefined,write);
   $('#accountDialog p').textContent='로그인하면 용어를 건의하고 다른 사람의 건의를 추천할 수 있어요.';
+ }
+
+ function state(){
+  return {page,index,sort,q,mine,selected,scroll:window.scrollY};
+ }
+
+ function remember(){
+  if(!board.hidden&&location.hash==='#'+page)history.replaceState(state(),'');
+ }
+
+ async function enter(saved){
+  selected=null;
+  if(saved?.page!==page){
+   if(page==='applied')sort='applied';
+   return render();
+  }
+  ({sort,q,mine}=saved);
+  const activePage=page;
+  const loaded=await render(saved.index);
+  if(!loaded||page!==activePage||modal.open)return;
+  window.scrollTo(0,saved.scroll);
+  if(saved.write&&currentUser)compose();
+  else if(saved.selected)open(saved.selected,false);
  }
 
  async function render(next=0){
@@ -143,6 +167,8 @@ const suggestions = (() => {
    $('span',pager).textContent=(index+1)+' / '+pages;
    pager.firstElementChild.disabled=index===0;
    pager.lastElementChild.disabled=index+1>=pages;
+   remember();
+   return true;
   }catch{
    if(ticket!==request||board.hidden)return;
    list.replaceChildren();
@@ -281,6 +307,7 @@ const suggestions = (() => {
 
  function frame(title){
   dirty=()=>false;
+  selected=null;
   modal.onclose=null;
   modal.innerHTML=`<div class="writer-top"><h2 id="suggestionTitle">${title}</h2>
    <button aria-label="건의 창 닫기">${icon('close')}</button></div>
@@ -293,8 +320,13 @@ const suggestions = (() => {
 
  async function open(id,count=true,message=''){
   const body=frame('건의 보기');
+  selected=id;
+  remember();
   modal.onclose=()=>{
-   if(!board.hidden&&!modal.open)$(`[data-id="${id}"] .read-suggestion`,list)?.focus({preventScroll:true});
+   if(modal.open||selected!==id)return;
+   selected=null;
+   remember();
+   if(!board.hidden)$(`[data-id="${id}"] .read-suggestion`,list)?.focus({preventScroll:true});
   };
   body.textContent='건의를 불러오고 있어요.';
   try{
@@ -514,5 +546,5 @@ const suggestions = (() => {
   };
  }
 
- return {init,render,close,profile};
+ return {init,enter,state,close,profile};
 })();

@@ -154,7 +154,7 @@ function renderGrid(){
  }
  progress();updatePicks();
 }
-function render(){
+function render(boardState){
  const board=page==='suggestions'||page==='applied';
  document.body.classList.toggle('finding',page==='find');
  $('#catalogView').hidden=board;
@@ -169,7 +169,7 @@ function render(){
  document.title=title+' · 용어블록';
  if(board){
   grid.replaceChildren();
-  suggestions.render();
+  suggestions.enter(boardState);
   return;
  }
  $('#catalogView h1').innerHTML=page==='find'?'이런 건 <strong>뭐라고</strong> 부르지?':page==='saved'?'내 <strong>북마크</strong>':`${escapeHtml(title)} 용어 <strong>놀이터</strong>`;
@@ -183,7 +183,11 @@ function render(){
  });
  renderGrid();
 }
-function navigate(next,push=true){
+function navigate(next,push=true,restore=history.state){
+ if(push&&!$('#suggestionBoard').hidden&&next!==page){
+  // Preserve the outgoing tab's own filters before navigating to a block.
+  history.replaceState({...history.state,scroll:window.scrollY},'');
+ }
  if(!suggestions.close()){
   if(!push)history.pushState(null,'','#'+page);
   return;
@@ -193,7 +197,7 @@ function navigate(next,push=true){
  if(page==='find')discovery().value='';
  const hash=page==='find'?'#home':'#'+page;
  if(push&&location.hash!==hash)history.pushState(null,'',hash);
- render();window.scrollTo(0,0);
+ render(push?null:restore);window.scrollTo(0,0);
 }
 function bindNavigation(){
  $('nav').innerHTML=[...categories,'suggestions'].map(key=>`<button data-page="${escapeHtml(key)}">${icon(key)}${escapeHtml(pages[key][0])}</button>`).join('');
@@ -428,15 +432,18 @@ async function start(){
  showAccount();
  bindNavigation();
  let hash=location.hash.slice(1);
+ let restore=history.state;
  try{
-  const returnPage=sessionStorage.getItem('pending-board');
+  const raw=sessionStorage.getItem('pending-board');
   sessionStorage.removeItem('pending-board');
-  if(currentUser&&!hash&&['suggestions','applied'].includes(returnPage)){
-   hash=returnPage;
+  const pending=JSON.parse(raw);
+  if(currentUser&&!hash&&['suggestions','applied'].includes(pending?.page)){
+   hash=pending.page;
+   restore=pending;
    history.replaceState(null,'','#'+hash);
   }
  }catch{}
- navigate(hash==='home'||hash===''?'find':hash,false);
+ navigate(hash==='home'||hash===''?'find':hash,false,restore);
  document.querySelector('header').inert=false;
  resumePrompt();
 }

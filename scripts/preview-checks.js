@@ -21,6 +21,11 @@ async function checkPage(width) {
       await new Promise(resolve => setTimeout(resolve, 20));
     }
     check(find('.grid article'), '용어 목록');
+    check([...page.querySelectorAll('nav button')].map(b=>b.dataset.page).join(',') === 'ui,design,motion,game,suggestions',
+      '분야 메뉴');
+    app.navigate('code',false);
+    check(find('#total').textContent === '전체 용어 63개' && app.matching('').every(t=>t.page !== 'code'),
+      '이전 분야 주소에서 홈으로 이동 및 검색 목록 확인');
     const font = '700 16px "Pretendard Variable"';
     const faces = await page.fonts.load(font,'용어블록');
     await page.fonts.ready;
@@ -36,8 +41,12 @@ async function checkPage(width) {
     }).join('|');
     const homeLayout = layout();
     find('#saved').click();
+    check([...page.querySelectorAll('#filters button')].map(b=>b.textContent).join(',') === '전체,UI,디자인,모션,게임 디자인',
+      '북마크 분야 필터');
     check(find('.grid .empty') && layout() === homeLayout, '빈 북마크 이동 시 가로 위치 유지');
     find('nav [data-page="ui"]').click();
+    find('#term-toggle .switch').click();
+    check(find('#term-toggle output').textContent === '꺼짐', '토글 체험');
     find('#term-button .save').click();
     const uiLayout = layout();
     find('#saved').click();
@@ -439,6 +448,7 @@ async function checkSuggestions(app,find,check) {
     }
     if (path === '/suggestions/1/application?revision=0' && method === 'PUT') {
       Object.assign(post, {termId:body.termId,termName:'버튼',appliedAt:post.createdAt});
+      items.push({...post,id:3,termId:'variable',termName:'변수'});
       return;
     }
     if (path === '/terms') return [{id:'button',ko:'버튼',en:'Button',page:'ui',group:0,desc:'클릭',
@@ -550,6 +560,9 @@ async function checkSuggestions(app,find,check) {
   await click('.suggestion-admin button');
   check(!modal.open && query.get('sort') === 'applied' && query.get('status') === 'applied' && find('.term-link')
     && find('#suggestionList .suggestion-vote').disabled, '반영한 건의 분리와 추천 마감');
+  const archived = find('#suggestionList [data-id="3"]');
+  check(archived.textContent.includes('변수 · 현재 목록에 없는 블록') && !archived.querySelector('.term-link'),
+    '제거한 블록에 대한 건의 기록은 링크 없이 표시');
   await click('.read-suggestion');
   const views = post.views;
   await click('#suggestionDialog .term-link');

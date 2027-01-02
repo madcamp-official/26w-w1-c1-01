@@ -306,6 +306,12 @@ const suggestions = (() => {
  }
 
  function termLink(item){
+  if(!terms.some(t=>t.id===item.termId)){
+   const note=document.createElement('span');
+   note.className='suggestion-meta';
+   note.textContent=item.termName+' · 현재 목록에 없는 블록이에요.';
+   return note;
+  }
   const button=document.createElement('button');
   button.className='term-link';
   button.textContent=item.termName+' 블록 보기 →';

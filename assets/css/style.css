@@ -137,14 +137,9 @@ details p{margin-top:6px;font-size:.94rem}
 .align i{border-radius:3px;width:100%;background:var(--ink);height:6px}
 .align i:nth-child(2){width:68%}
 .align i:last-child{width:84%}
-code{font:600 1rem/1.4 ui-monospace,monospace;letter-spacing:0}
-.num,.shapes{display:flex;align-items:center;gap:14px}
+.num{display:flex;align-items:center;gap:14px}
 .num button{padding:0;width:38px;height:38px;border-radius:9px;background:white;font-size:1.3rem}
 .num output{font-weight:700;min-width:40px;text-align:center}
-.shapes{gap:6px}
-.shapes i,.shapes button{width:28px;height:28px;background:var(--accent);border:2px solid;border-radius:7px;font-weight:bold}
-.shapes button{width:40px;height:40px;background:white}
-.shapes [aria-pressed=true]{background:var(--accent)}
 .empty{grid-column:1/-1;padding:58px 18px;text-align:center;border:1.5px dashed;border-radius:20px;background:white}
 .empty svg{display:block;margin:0 auto 16px}
 .empty p{margin:8px auto 22px}
@@ -228,6 +223,5 @@ dialog p{margin:12px 0 22px}
 @media(max-width:354px){
  #filters button{padding:0 7px}
  .palette button{height:35px;width:35px}
- .shapes i{width:24px;height:24px}
 }
 @media(max-width:1050px){.tip span{bottom:calc(100% + 1px)}}

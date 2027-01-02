@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest
@@ -42,10 +43,11 @@ class BackendApplicationTests {
     @Test
     void publicCatalogAndPrivateState() throws Exception {
         mvc.perform(get("/api/v1/categories")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[3].slug").value("game"))
                 .andExpect(jsonPath("$[0].groups[0]").value("입력과 선택"));
         mvc.perform(get("/api/v1/terms")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(72))
+                .andExpect(jsonPath("$.length()").value(63))
                 .andExpect(jsonPath("$[0].id").value("button"));
         for (String name : new String[]{"bookmarks", "progress", "prompts"}) {
             mvc.perform(get("/api/v1/" + name)).andExpect(status().isUnauthorized());
@@ -53,6 +55,48 @@ class BackendApplicationTests {
         mvc.perform(put("/api/v1/progress/button").with(alice)).andExpect(status().isForbidden());
         mvc.perform(put("/api/v1/bookmarks/unknown").with(alice).with(csrf()))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @Transactional
+    void retiredCategoryPreservesSnapshotsButIsUnavailableForNewSelections() throws Exception {
+        for (String path : new String[]{"bookmarks", "progress"}) {
+            mvc.perform(put("/api/v1/" + path + "/button").with(alice).with(csrf()))
+                    .andExpect(status().isNoContent());
+        }
+        var response = mvc.perform(post("/api/v1/prompts").with(alice).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(PROMPT))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        var url = "/api/v1/prompts/" + new ObjectMapper().readTree(response).get("id").asLong();
+
+        // Simulate an existing database with a previously saved term in the retired category.
+        jdbc.update("""
+                INSERT INTO categories (slug, name, sort_order)
+                SELECT 'code', '프로그래밍', 3 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM categories WHERE slug='code')
+                """);
+        jdbc.update("""
+                INSERT INTO term_groups (category_id, name, sort_order)
+                SELECT id, 'test', 99 FROM categories WHERE slug='code'
+                """);
+        jdbc.update("""
+                UPDATE terms SET term_group_id = (
+                    SELECT g.id FROM term_groups g JOIN categories c ON c.id=g.category_id
+                    WHERE c.slug='code' AND g.sort_order=99
+                ) WHERE slug='button'
+                """);
+
+        mvc.perform(get("/api/v1/categories")).andExpect(jsonPath("$[?(@.slug == 'code')]").isEmpty());
+        mvc.perform(get("/api/v1/terms")).andExpect(jsonPath("$[?(@.id == 'button')]").isEmpty());
+        for (String path : new String[]{"bookmarks", "progress"}) {
+            mvc.perform(get("/api/v1/" + path).with(alice)).andExpect(content().json("[]"));
+            mvc.perform(put("/api/v1/" + path + "/button").with(alice).with(csrf()))
+                    .andExpect(status().isNotFound());
+        }
+        mvc.perform(put(url).with(alice).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(PROMPT))
+                .andExpect(status().isOk());
+        mvc.perform(get(url).with(alice)).andExpect(jsonPath("$.items[0].promptText").value("로그인 버튼"));
+        mvc.perform(post("/api/v1/prompts").with(alice).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(PROMPT)).andExpect(status().isBadRequest());
     }
 
     @Test

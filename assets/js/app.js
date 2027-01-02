@@ -14,7 +14,6 @@ const paths = {
  game:'<path d="M8 5h8q4 0 5 6l1 6q0 5-5 1l-2-2H9l-2 2q-5 4-5-1l1-6q1-6 5-6Z"/><path d="M6 11h4M8 9v4m7-1h.2M18 10h.2"/>',
  ui:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 10h18M10 10v11"/>',
  design:'<path d="M12 3a9 9 0 0 0 0 18c3.3 0 3-2.3 2.4-3.5-.8-1.6.2-3 2.1-3h1.8c5.1 0 3.5-11.5-6.3-11.5Z"/><path stroke-width="3" d="M7 12h.1M10 8h.1m4.4 0h.1m3 3h.1"/>',
- code:'<path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-14-4 18"/>',
  bookmark:'<path d="M5.2 5a2 2 0 0 1 2-2h9.6a2 2 0 0 1 2 2v16L12 16.6 5.2 21Z"/>',
  search:'<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>',
  check:'<path d="m4 12 5 5 11-11"/>',
@@ -50,7 +49,7 @@ async function loadCatalog(){
   // Only the standalone preview needs the local seed data.
   await new Promise((resolve,reject)=>{
    const script=document.createElement('script');
-   script.src='data/terms.js?v=5';
+   script.src='data/terms.js?v=6';
    script.onload=resolve;
    script.onerror=reject;
    document.head.append(script);
@@ -253,16 +252,6 @@ function demo(box,t,complete){
   });
   choose(initial);
  }
- function stepper(start,min,max,format,label=t.ko){
-  stack(`<output></output><div class="num"><button aria-label="${label} 줄이기">−</button><b></b><button aria-label="${label} 늘리기">+</button></div>`);
-  let value=start;
-  function refresh(){
-   find('.num b').textContent=value;
-   all('button')[0].disabled=value<=min;all('button')[1].disabled=value>=max;
-   output().innerHTML=format(value);
-  }
-  all('button').forEach((b,i)=>b.onclick=()=>{value+=i?1:-1;refresh();complete()});refresh();
- }
  const range=`<input type="range" aria-label="${t.ko} 조절">`;
  switch(t.id){
  case 'button':{
@@ -271,17 +260,16 @@ function demo(box,t,complete){
   find('button').onclick=()=>{output().textContent=`${++n}번 눌렀어요!`;complete()};
   break;
  }
- case 'toggle':
- case 'boolean':{
-  show(`<button class="switch" role="switch" aria-label="${t.id==='toggle'?'설정':'논리값'}" aria-checked="true"><span></span></button><output class="readout"></output>`);
+ case 'toggle':{
+  show('<button class="switch" role="switch" aria-label="설정" aria-checked="true"><span></span></button><output class="readout"></output>');
   const toggle=find('button');
   let on=true;
-  function switchState(){
+  toggle.onclick=()=>{
+   on=!on;
    toggle.setAttribute('aria-checked',on);
-   output().textContent=t.id==='toggle'?(on?'켜짐':'꺼짐'):(on?'true (참)':'false (거짓)');
-  }
-  if(t.id==='boolean')switchState();
-  toggle.onclick=()=>{on=!on;switchState();complete()};break;
+   output().textContent=on?'켜짐':'꺼짐';
+   complete();
+  };break;
  }
  case 'slider':
   show(`<div class="slider">${icon('sun',21)}${range}${icon('sun',34)}</div><output class="readout"></output>`);
@@ -365,20 +353,6 @@ function demo(box,t,complete){
   else slider(0,100,85,v=>item.style.background=`hsl(10 ${v}% 60%)`);
   break;
  }
- case 'variable':stepper(3,0,99,n=>`<code>점수 = ${n}</code>`, '점수');break;
- case 'condition':stepper(59,0,100,n=>`합격 기준 60점 · <b>${n>=60?'합격':'불합격'}</b>`, '점수');break;
- case 'loop':stepper(3,1,7,n=>`<span class="shapes" aria-label="사각형 ${n}개">${'<i></i>'.repeat(n)}</span>`,'사각형 그리기 횟수');break;
- case 'array':
-  stack(`<div class="shapes">${['가','나','다','라'].map(x=>`<button>${x}</button>`).join('')}</div><output></output>`);
-  function selectItem(i){
-   all('button').forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
-   output().innerHTML=`<code>글자[${i}] = "${all('button')[i].textContent}"</code>`;
-  }
-  all('button').forEach((b,i)=>b.onclick=()=>{selectItem(i);complete()});selectItem(0);break;
- case 'function':stepper(2,0,20,n=>`<code>두배(${n}) = ${n*2}</code>`,'입력값');break;
- case 'math':segmented(['+','−','×','÷'],i=>`<code>8 ${['+','−','×','÷'][i]} 2 = ${[10,6,16,4][i]}</code>`);break;
- case 'string':segmented(['안녕','하나','12'],i=>`<code>"${['안녕','하나','12'][i]}" + "3" = "${['안녕','하나','12'][i]}3"</code>`);break;
- case 'compare':stepper(5,0,10,n=>`<code>${n} &gt; 5</code> 는 ${n>5?'참 (true)':'거짓 (false)'}`,'왼쪽 값');break;
  }
 }
 function closeAccountDialog(){const d=$('#accountDialog');if(d.open)d.close()}

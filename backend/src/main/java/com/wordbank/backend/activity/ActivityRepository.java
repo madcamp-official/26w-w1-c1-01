@@ -1,5 +1,6 @@
 package com.wordbank.backend.activity;
 
+import com.wordbank.backend.catalog.CatalogRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,9 +19,12 @@ class ActivityRepository {
     }
 
     List<String> list(Activity activity, long userId) {
-        return jdbc.queryForList("SELECT t.slug FROM " + activity.table +
-                " a JOIN terms t ON a.term_id = t.id WHERE a.user_id = ? ORDER BY t.sort_order",
-                String.class, userId);
+        return jdbc.queryForList("""
+                SELECT t.slug FROM %s a JOIN terms t ON a.term_id = t.id
+                JOIN term_groups g ON t.term_group_id = g.id
+                JOIN categories c ON g.category_id = c.id
+                WHERE a.user_id = ? AND c.slug <> ? ORDER BY t.sort_order
+                """.formatted(activity.table), String.class, userId, CatalogRepository.RETIRED_CATEGORY);
     }
 
     void add(Activity activity, long userId, long termId) {

@@ -1,5 +1,6 @@
 package com.wordbank.backend.prompt;
 
+import com.wordbank.backend.catalog.CatalogRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -31,7 +32,13 @@ class PromptItemRepository {
     void replace(long promptId, List<PromptService.Item> items) {
         var slugs = items.stream().map(PromptService.Item::termId).toList();
         Map<String, Long> ids = new HashMap<>();
-        named.query("SELECT slug, id FROM terms WHERE slug IN (:slugs)", Map.of("slugs", slugs),
+        // A retired term can stay in its original snapshot, but cannot be added to another.
+        named.query("""
+                SELECT t.slug, t.id FROM terms t JOIN term_groups g ON t.term_group_id = g.id
+                JOIN categories c ON g.category_id = c.id
+                LEFT JOIN saved_prompt_items i ON i.term_id = t.id AND i.prompt_id = :prompt
+                WHERE t.slug IN (:slugs) AND (c.slug <> :retired OR i.term_id IS NOT NULL)
+                """, Map.of("slugs", slugs, "prompt", promptId, "retired", CatalogRepository.RETIRED_CATEGORY),
                 rs -> { ids.put(rs.getString(1), rs.getLong(2)); });
         if (ids.size() != slugs.size() || !ids.keySet().containsAll(slugs)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown or duplicate term");

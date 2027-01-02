@@ -140,8 +140,6 @@ function promptText(t,card){
  const selected=$('.palette [aria-pressed=true]',card)?.getAttribute('aria-label');
  const settings={
   hue:selected?' 초기 선택은 '+selected+'으로 해 줘.':'',
-  loop:' 처음에는 '+($('.num b',card)?.textContent||3)+'개를 그려 줘.',
-  variable:' 시작 점수는 '+($('.num b',card)?.textContent||0)+'점으로 해 줘.',
   toggle:$('.switch',card)?.getAttribute('aria-checked')==='true'?' 처음에는 켜 둬.':' 처음에는 꺼 둬.',
   mesh:' 첫 색상의 중심은 왼쪽에서 '+value+'% 지점에 둬.'
  };

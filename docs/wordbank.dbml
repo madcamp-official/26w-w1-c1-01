@@ -1,4 +1,4 @@
-// 용어블록 · MySQL 8.4 · backend/sql/wordbank.sql
+// 용어블록 · MySQL 8.4 · 로컬 wordbank DB 기준
 
 // 사용자
 Table users [headercolor: #3769AD] {
@@ -36,8 +36,12 @@ Table terms [headercolor: #237C62] {
   extra_keywords varchar(500)
   search_cues varchar(1000) [not null]
   ai_request varchar(2000) [not null]
-  is_visual_example boolean [not null, default: false]
+  is_visual_example tinyint(1) [not null, default: 0]
   sort_order int [not null, default: 0]
+
+  indexes {
+    term_group_id
+  }
 }
 
 // 사용자 활동
@@ -47,6 +51,7 @@ Table user_bookmarks [headercolor: #3769AD] {
 
   indexes {
     (user_id, term_id) [pk]
+    term_id
   }
 }
 
@@ -56,6 +61,7 @@ Table user_term_progress [headercolor: #3769AD] {
 
   indexes {
     (user_id, term_id) [pk]
+    term_id
   }
 }
 
@@ -65,6 +71,10 @@ Table saved_prompts [headercolor: #7551A8] {
   user_id bigint [not null]
   title varchar(200) [not null]
   content mediumtext [not null]
+
+  indexes {
+    user_id
+  }
 
   checks {
     `CHAR_LENGTH(TRIM(title)) > 0`
@@ -80,14 +90,31 @@ Table saved_prompt_items [headercolor: #7551A8] {
   indexes {
     (prompt_id, term_id) [pk]
     (prompt_id, position) [unique]
+    term_id
   }
+}
+
+// 기존 DB에 남아 있는 이전 프롬프트 테이블
+Table user_prompt_items [headercolor: #778292] {
+  user_id bigint [not null]
+  term_id bigint [not null]
+  position int [not null]
+  prompt_text text [not null]
+
+  indexes {
+    (user_id, term_id) [pk]
+    (user_id, position) [unique]
+    term_id
+  }
+
+  Note: '현재 앱에서는 사용하지 않는 이전 프롬프트 구성 항목'
 }
 
 // 건의함과 추천
 Table suggestions [headercolor: #AF6029] {
   id bigint [pk, increment]
   user_id bigint [not null]
-  nickname varchar(40) [not null, note: '공개 닉네임은 유니코드 코드 포인트 20개까지 허용']
+  nickname varchar(20) [not null]
   kind varchar(10) [not null]
   title varchar(100) [not null]
   details varchar(2000) [not null]
@@ -95,6 +122,11 @@ Table suggestions [headercolor: #AF6029] {
   created_at timestamp(6) [not null, default: `CURRENT_TIMESTAMP(6)`]
   applied_term_id bigint [note: '반영한 용어. 미반영 건의는 NULL']
   applied_at timestamp(6)
+
+  indexes {
+    user_id
+    applied_term_id
+  }
 
   checks {
     `kind IN ('term', 'meaning')`
@@ -107,6 +139,7 @@ Table suggestion_votes [headercolor: #AF6029] {
 
   indexes {
     (suggestion_id, user_id) [pk]
+    user_id
   }
 }
 
@@ -117,6 +150,7 @@ Table suggestion_requests [headercolor: #AF6029] {
 
   indexes {
     (user_id, request_id) [pk]
+    suggestion_id
   }
 }
 
@@ -145,6 +179,8 @@ Ref: user_term_progress.term_id > terms.id [delete: cascade]
 Ref: saved_prompts.user_id > users.id [delete: cascade]
 Ref: saved_prompt_items.prompt_id > saved_prompts.id [delete: cascade]
 Ref: saved_prompt_items.term_id > terms.id [delete: restrict]
+Ref: user_prompt_items.user_id > users.id [delete: cascade]
+Ref: user_prompt_items.term_id > terms.id [delete: restrict]
 
 Ref: suggestions.user_id > users.id [delete: cascade]
 Ref: suggestions.applied_term_id > terms.id [delete: restrict]

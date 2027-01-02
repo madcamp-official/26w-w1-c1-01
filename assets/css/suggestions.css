@@ -1,4 +1,5 @@
 nav [data-page=suggestions]:is(:hover,.active) svg{fill:#cfbaff}
+:is(#suggestionBoard,#suggestionDialog).pointer-focus button:focus-visible{outline:none}
 .to-board{--accent:white;margin:8px}
 .term-credit{display:flex;align-items:center;gap:6px;margin-top:10px;color:#514365;font-size:.88rem;font-weight:600;overflow-wrap:anywhere}
 .term-credit svg{fill:#e4d9ff}

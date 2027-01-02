@@ -10,6 +10,18 @@ const suggestions = (() => {
  let sort='votes',index=0,request=0,nickname='',canApply=false;
 
  function init(){
+  // WebKit can show a keyboard outline when a pointer-opened dialog moves focus.
+  // Escape dismisses the dialog without changing how the user entered it.
+  function pointerFocus(enabled){
+   board.classList.toggle('pointer-focus',enabled);
+   modal.classList.toggle('pointer-focus',enabled);
+  }
+  for(const area of [board,modal]){
+   area.addEventListener('pointerdown',()=>pointerFocus(true),true);
+  }
+  document.addEventListener('keydown',event=>{
+   if(['Tab','Enter',' '].includes(event.key))pointerFocus(false);
+  },true);
   $('#newSuggestion').onclick=()=>currentUser?compose():login();
   $$('#boardTabs button').forEach(button=>button.onclick=()=>navigate(button.dataset.page));
   $$('#boardSort button').forEach(button=>button.onclick=()=>{

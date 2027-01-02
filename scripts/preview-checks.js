@@ -338,13 +338,26 @@ async function checkSuggestions(app,find,check) {
     && find('.bar').scrollWidth <= find('.bar').clientWidth, '건의함 기본 정렬과 화면 너비');
   await click('#boardSort [data-sort="views"]');
   check(query.get('sort') === 'views' && !post.views,'조회순 정렬만으로 조회 수 증가 금지');
-  await click('.read-suggestion');
-  check(modal.open && post.views === 1 && !find('.suggestion-admin')
+  const row = '.read-suggestion';
+  const close = '#suggestionDialog .writer-top button';
+  const outline = selector => app.getComputedStyle(find(selector)).outlineStyle;
+  find(row).dispatchEvent(new app.PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse'}));
+  await click(row);
+  check(app.document.activeElement === find(close) && outline(close) === 'none','마우스로 연 건의 창 닫기 버튼의 테두리');
+  find(close).dispatchEvent(new app.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  modal.close();
+  // The headless preview's virtual clock can finish before the queued close event.
+  modal.dispatchEvent(new app.Event('close'));
+  check(app.document.activeElement === find(row) && outline(row) === 'none','마우스로 연 건의 닫기 후 포커스 복귀와 테두리');
+  find(row).dispatchEvent(new app.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+  await click(row);
+  check(app.document.activeElement === find(close) && outline(close) === 'solid','키보드로 연 건의 창의 포커스 표시');
+  check(modal.open && post.views === 2 && !find('.suggestion-admin')
     && find('.suggestion-details').textContent === post.details && !find('.suggestion-details b'),
     '상세 조회와 일반 사용자 권한, 본문 텍스트 처리');
   await click('#suggestionDialog .suggestion-vote');
   check(find('#suggestionList .suggestion-vote').getAttribute('aria-pressed') === 'true'
-    && post.votes === 3 && post.views === 1, '상세 추천과 목록 동기화');
+    && post.votes === 3 && post.views === 2, '상세 추천과 목록 동기화');
   modal.close();
   await click('#suggestionList .suggestion-vote');
   check(post.votes === 2 && !post.voted,'목록 추천 취소');

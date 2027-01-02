@@ -12,7 +12,7 @@ const suggestions = (() => {
  let q='',mine=false,selected=null;
  // Only changed votes are needed to reconstruct this tab's previous order on another page.
  const deferredVotes=new Set();
- let sort='votes',index=0,request=0,nickname='',canApply=false;
+ let sort='votes',index=0,request=0,canApply=false;
 
  function init(){
   // WebKit can show a keyboard outline when a pointer-opened dialog moves focus.
@@ -29,7 +29,7 @@ const suggestions = (() => {
   },true);
   modal.oncancel=event=>{if(!canClose())event.preventDefault()};
   window.addEventListener('beforeunload',event=>{
-   if(modal.open&&dirty()){event.preventDefault();event.returnValue=''}
+   if(modal.open&&editor?.isDirty()){event.preventDefault();event.returnValue=''}
   });
   $('#applicationNotice').onclick=showApplied;
   updateNotice();
@@ -96,7 +96,7 @@ const suggestions = (() => {
   $('#accountDialog p').textContent='로그인하면 용어를 건의하고 다른 사람의 건의를 추천할 수 있어요.';
  }
 
- let draftSnapshot=null,suspended=null;
+ let editor=null,suspended=null;
  function loginState(write){
   if(board.hidden&&!suspended)return null;
   if(suspended)return {...suspended.board,draft:suspended.draft};
@@ -106,17 +106,15 @@ const suggestions = (() => {
  function sessionChanged(previous){
   deferredVotes.clear();
   const id=selected;
-  if(previous&&modal.open&&draftSnapshot){
-   suspended={board:state(),draft:draftSnapshot()};
+  if(previous&&modal.open&&editor){
+   suspended={board:state(),draft:editor.snapshot()};
   }
   const draft=suspended?.draft;
   modal.close();
   modal.replaceChildren();
   modal.removeAttribute('aria-busy');
   selected=null;
-  dirty=()=>false;
-  draftSnapshot=null;
-  nickname=currentUser?.suggestionNickname||'';
+  editor=null;
   canApply=false;
   updateNotice();
   if(board.hidden)return;
@@ -188,8 +186,7 @@ const suggestions = (() => {
    if(ticket!==request||board.hidden)return;
    refreshNotice();
    canApply=result.canApply;
-   nickname=result.nickname;
-   if(currentUser)currentUser.suggestionNickname=nickname;
+   if(currentUser)currentUser.suggestionNickname=result.nickname;
    const total=applied?result.appliedCount:result.openCount;
    const pages=Math.ceil(total/result.pageSize);
    if(index&&index>=pages)return render(Math.max(0,pages-1));
@@ -337,11 +334,10 @@ const suggestions = (() => {
   return button;
  }
 
- let dirty=()=>false;
  function canClose(){
   if(!modal.open)return true;
   if(modal.hasAttribute('aria-busy'))return false;
-  return !dirty()||window.confirm('작성 중인 건의를 지우고 닫을까요?');
+  return !editor?.isDirty()||window.confirm('작성 중인 건의를 지우고 닫을까요?');
  }
 
  function close(){
@@ -351,8 +347,7 @@ const suggestions = (() => {
  }
 
  function frame(title){
-  draftSnapshot=null;
-  dirty=()=>false;
+  editor=null;
   selected=null;
   modal.onclose=null;
   modal.innerHTML=`<div class="writer-top"><h2 id="suggestionTitle">${title}</h2>
@@ -396,7 +391,13 @@ const suggestions = (() => {
     $('.edit-suggestion',actions).onclick=()=>compose(item);
     $('.withdraw',actions).onclick=event=>withdraw(item,event.currentTarget);
    }
-   if(canApply)adminControls(body,item);
+   if(canApply)mountSuggestionAdmin(body,item,{
+    onConflict:changed,
+    onApplied(){
+     sort=item.termId?'votes':'applied';
+     navigate(item.termId?'suggestions':'applied');
+    }
+   });
   }catch(error){
    if(error.status===404){
     body.textContent='삭제된 건의예요.';
@@ -420,131 +421,18 @@ const suggestions = (() => {
   }
  }
 
- const clean=value=>value.replace(/^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu,'');
- function nicknameField(input){
-  const counter=document.createElement('small');
-  counter.className='nickname-count';
-  input.before(counter);
-  input.oninput=()=>{
-   const value=clean(input.value);
-   const count=Array.from(value).length;
-   counter.textContent=count+' / 20자';
-   input.setCustomValidity(!count?'공개 닉네임을 입력해 주세요.':count>20?'닉네임은 20자까지 입력할 수 있어요.':'');
-  };
-  input.oninput();
- }
-
  function profile(dialog){
-  $('#logout',dialog).insertAdjacentHTML('beforebegin',`<form id="nicknameForm">
-   <label>건의 기본 닉네임<input required name="nickname" autocomplete="off" placeholder="최대 20자"></label>
-   <button>저장</button>
-   <small>다음 건의부터 자동으로 채워져요. 이미 올린 글과 블록의 이름은 그대로예요.</small>
-   <div role="status"></div>
-  </form>`);
+  suggestionEditor.profile(dialog);
   $('#nicknameForm',dialog).insertAdjacentHTML('beforebegin','<button class="account-action" id="accountApplications"></button>');
   $('#accountApplications',dialog).onclick=showApplied;
   updateNotice();
   refreshNotice();
-  const form=$('#nicknameForm',dialog),input=form.elements.nickname;
-  input.value=currentUser.suggestionNickname??nickname;
-  nicknameField(input);
-  form.onsubmit=async event=>{
-   event.preventDefault();
-   input.oninput();
-   if(!form.reportValidity())return;
-   const status=$('[role=status]',form);
-   const user=currentUser;
-   input.disabled=$('button',form).disabled=true;
-   try{
-    const saved=await api('/users/me/suggestion-nickname','PUT',{nickname:clean(input.value)});
-    if(currentUser!==user)return;
-    user.suggestionNickname=nickname=input.value=saved.nickname;
-    status.textContent='기본 닉네임을 저장했어요.';
-   }catch{status.textContent='저장하지 못했어요. 다시 시도해 주세요.'}
-   finally{input.disabled=$('button',form).disabled=false}
-  };
  }
 
  function compose(item,draft){
   const body=frame(item?'내 건의 수정':'용어 건의하기');
-  body.innerHTML=`<form>
-   <div class="writer-tabs" role="group" aria-label="건의 유형">
-    <button type="button" data-kind="term">용어 이름</button>
-    <button type="button" data-kind="meaning">의미·동작</button>
-   </div>
-   <label><span class="suggestion-label"></span><input name="title" required maxlength="100" autocomplete="off"></label>
-   <label>자세한 설명 <small>(선택)</small>
-    <textarea name="details" rows="4" maxlength="2000" placeholder="어떤 상황에서 쓰는지 예를 들어 주세요."></textarea>
-   </label>
-   <label>공개 닉네임<input name="nickname" required placeholder="최대 20자" autocomplete="off" aria-describedby="nicknameHint"></label>
-   <p id="nicknameHint">게시판에 공개되며, 건의가 반영되면 용어 블록에도 표시돼요.</p>
-   <div class="confirm"><button type="button">취소</button><button type="submit">${item?'수정 저장':'건의 올리기'}</button></div>
-  </form>`;
-  const form=$('form',body),fields=form.elements;
-  fields.nickname.value=item?.nickname??nickname;
-  nicknameField(fields.nickname);
-  fields.title.value=item?.title??'';
-  fields.details.value=item?.details??'';
-  const types=$$('[data-kind]',form);
-  types.forEach(b=>b.onclick=()=>{
-   types.forEach(option=>option.setAttribute('aria-pressed',option===b));
-   const term=b.dataset.kind==='term';
-   $('.suggestion-label',form).textContent=term?'추가할 용어':'어떤 모습이나 동작을 찾고 있나요?';
-   fields.title.placeholder=term?'예) 무한 스크롤':'예) 아래로 내리면 글이 계속 나타나요';
-   fields.title.focus();
-  });
-  types[item?.kind==='meaning'?1:0].click();
-  const values=()=>({
-   kind:$('[data-kind][aria-pressed=true]',form).dataset.kind,
-   title:fields.title.value,details:fields.details.value,nickname:fields.nickname.value
-  });
-  const initial=JSON.stringify(values());
-  dirty=()=>initial!==JSON.stringify(values());
-  $('.confirm button',form).onclick=close;
-  // A retry must identify the same write, even when its first response was lost.
-  const requestId=item?undefined:(draft?.requestId??crypto.randomUUID());
-  const accountId=currentUser.accountId;
-  if(draft){
-   for(const name of ['title','details','nickname'])fields[name].value=draft.input[name];
-   fields.nickname.oninput();
-   types[draft.input.kind==='meaning'?1:0].click();
-  }
-  draftSnapshot=()=>({accountId,item,input:values(),requestId});
-  form.onsubmit=async event=>{
-   event.preventDefault();
-   if(modal.hasAttribute('aria-busy'))return;
-   const input={...values(),requestId};
-   for(const name of ['title','details','nickname'])input[name]=clean(input[name]);
-   const error=$('.suggestion-error',modal);
-   if(!input.title||!input.nickname){
-    error.textContent='건의 내용과 공개 닉네임을 입력해 주세요.';
-    fields[input.title?'nickname':'title'].focus();
-    return;
-   }
-   const submit=$('[type=submit]',form);
-   const label=submit.textContent;
-   error.textContent='';
-   modal.setAttribute('aria-busy','true');
-   for(const control of $$('button,input,textarea',modal))control.disabled=true;
-   submit.textContent='저장 중…';
-   try{
-    if(item)await api('/suggestions/'+item.id+'?revision='+item.revision,'PUT',input);
-    else await api('/suggestions','POST',input);
-   }catch(e){
-    error.textContent=e.status===401?'다시 로그인해 주세요.':
-     item&&[404,409].includes(e.status)?'이미 변경되거나 삭제된 건의예요. 작성한 내용을 복사한 뒤 최신 글을 확인해 주세요.':
-     e.status===409?'같은 요청으로 저장된 글이 있어요. 내 건의에서 확인해 주세요.':
-     e.status===400?'입력한 내용을 확인해 주세요.':'저장 결과를 확인하지 못했어요. 그대로 다시 누르면 중복 없이 확인할 수 있어요.';
-    return;
-   }finally{
-    if(form.isConnected){
-     modal.removeAttribute('aria-busy');
-     for(const control of $$('button,input,textarea',modal))control.disabled=false;
-     submit.textContent=label;
-    }
-   }
-   if(!form.isConnected)return;
-   dirty=()=>false;
+  editor=suggestionEditor.mount(body,item,draft,{close,onSaved(){
+   editor=null;
    if(item){
     render(index);
     open(item.id,false);
@@ -554,52 +442,7 @@ const suggestions = (() => {
    q='';sort='latest';
    navigate('suggestions');
    notify('건의를 올렸어요.');
-  };
- }
-
- function adminControls(body,item){
-  const controls=document.createElement('div');
-  controls.className='suggestion-admin';
-  body.append(controls);
-  if(item.termId){
-   controls.innerHTML='<button>반영 취소</button>';
-  }else{
-   controls.innerHTML=`<label>반영할 용어 블록<input type="search" aria-label="블록 검색" placeholder="한글·영문 이름 검색"><select aria-label="블록 선택"><option value="">블록 선택</option></select></label>
-    <button class="play mint">반영하기</button>`;
-   const select=$('select',controls);
-   const search=$('input',controls);
-   search.oninput=()=>{
-    const query=search.value.trim().toLowerCase();
-    const matches=terms.filter(t=>(t.ko+' '+t.en).toLowerCase().includes(query));
-    select.replaceChildren(new Option(matches.length?'블록 선택 ('+matches.length+')':'일치하는 블록 없음',''));
-    for(const t of matches)select.add(new Option(`${t.ko} (${t.en})`,t.id));
-    if(matches.length===1)select.selectedIndex=1;
-   };
-   search.oninput();
-  }
-  const button=$('button',controls);
-  const error=$('.suggestion-error',modal);
-  button.onclick=async()=>{
-   const termId=$('select',controls)?.value;
-   if(!item.termId&&!termId){error.textContent='연결할 블록을 선택해 주세요.';return}
-   if(item.termId&&!window.confirm('블록 연결을 해제하고 건의 게시판으로 되돌릴까요?'))return;
-   button.disabled=true;
-   try{
-    await api('/suggestions/'+item.id+'/application?revision='+item.revision,item.termId?'DELETE':'PUT',item.termId?undefined:{termId});
-   }catch(e){
-    if([404,409].includes(e.status)){changed(item.id,button);return}
-    error.textContent='반영 상태를 변경하지 못했어요. 권한과 블록을 확인해 주세요.';
-    button.disabled=false;
-    return;
-   }
-   let message=item.termId?'건의 게시판으로 되돌렸어요.':'블록에 건의자 닉네임을 표시했어요.';
-   try{setCatalogTerms(await api('/terms'))}
-   catch{message='반영 상태를 변경했어요. 블록을 보려면 새로고침해 주세요.'}
-   if(!controls.isConnected||!modal.open)return;
-   sort=item.termId?'votes':'applied';
-   navigate(item.termId?'suggestions':'applied');
-   notify(message);
-  };
+  }});
  }
 
  return {init,enter,loginState,sessionChanged,close,profile};

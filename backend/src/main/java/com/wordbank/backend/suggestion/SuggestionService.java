@@ -11,6 +11,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
@@ -21,12 +23,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class SuggestionService {
     private static final int PAGE_SIZE = 15;
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate queries;
     private final CatalogRepository catalog;
     private final List<String> admins;
 
     public SuggestionService(JdbcTemplate jdbc, CatalogRepository catalog,
                              @Value("${app.suggestion-admin-emails}") String adminEmails) {
         this.jdbc = jdbc;
+        this.queries = new NamedParameterJdbcTemplate(jdbc);
         this.catalog = catalog;
         this.admins = Arrays.stream(adminEmails.split(",")).map(String::strip)
                 .filter(email -> !email.isEmpty()).toList();
@@ -44,12 +48,12 @@ public class SuggestionService {
                         boolean canApply, String nickname) {}
 
     private static final String SELECT_ENTRY = """
-            SELECT s.id, s.nickname, s.kind, s.title, s.details, s.created_at, s.view_count,
-                   s.user_id = ? AS mine, t.slug, t.korean_name, s.applied_at,
+            SELECT s.id, s.nickname, s.kind, s.title, %s AS details, s.created_at, s.view_count,
+                   s.user_id = :viewer AS mine, t.slug, t.korean_name, s.applied_at,
                    (SELECT COUNT(*) FROM suggestion_votes v WHERE v.suggestion_id = s.id) AS vote_count,
-                   EXISTS (SELECT 1 FROM suggestion_votes v WHERE v.suggestion_id = s.id AND v.user_id = ?) AS voted
-            FROM suggestions s LEFT JOIN terms t ON s.applied_term_id = t.id
+                   EXISTS (SELECT 1 FROM suggestion_votes v WHERE v.suggestion_id = s.id AND v.user_id = :viewer) AS voted
             """;
+    private static final String FROM = " FROM suggestions s LEFT JOIN terms t ON s.applied_term_id = t.id ";
     private static final RowMapper<Entry> ENTRY = (rs, row) -> {
         var applied = rs.getTimestamp("applied_at");
         return new Entry(rs.getLong("id"), rs.getString("nickname"), rs.getString("kind"),
@@ -66,7 +70,8 @@ public class SuggestionService {
     }
 
     @Transactional(readOnly = true)
-    public Board list(Long viewer, OAuth2User principal, String status, String sort, int page) {
+    public Board list(Long viewer, OAuth2User principal, String status, String sort, int page,
+                      String query, boolean mine) {
         String filter = switch (status) {
             case "open" -> "IS NULL";
             case "applied" -> "IS NOT NULL";
@@ -76,19 +81,32 @@ public class SuggestionService {
             case "votes" -> "vote_count DESC, ";
             case "views" -> "s.view_count DESC, ";
             case "latest" -> "";
+            case "applied" -> {
+                if (!status.equals("applied")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+                yield "s.applied_at DESC, ";
+            }
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         };
-        if (page < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (page < 0 || query.length() > 120) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (mine && viewer == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
 
-        var items = jdbc.query(SELECT_ENTRY + " WHERE s.applied_term_id " + filter
-                        + " ORDER BY " + order + "s.created_at DESC, s.id DESC LIMIT ? OFFSET ?",
-                ENTRY, viewer, viewer, PAGE_SIZE, (long) page * PAGE_SIZE);
+        String where = FROM + " WHERE 1=1";
+        if (mine) where += " AND s.user_id = :viewer";
+        if (!query.isBlank()) where += """
+                 AND (LOCATE(LOWER(:q), LOWER(s.title)) > 0 OR LOCATE(LOWER(:q), LOWER(s.details)) > 0
+                   OR LOCATE(LOWER(:q), LOWER(s.nickname)) > 0 OR LOCATE(LOWER(:q), LOWER(t.korean_name)) > 0
+                   OR LOCATE(LOWER(:q), LOWER(t.english_name)) > 0)
+                """;
+        var params = new MapSqlParameterSource("viewer", viewer).addValue("q", query.strip())
+                .addValue("limit", PAGE_SIZE).addValue("offset", (long) page * PAGE_SIZE);
+        var items = queries.query(SELECT_ENTRY.formatted("NULL") + where + " AND s.applied_term_id " + filter
+                        + " ORDER BY " + order + "s.created_at DESC, s.id DESC LIMIT :limit OFFSET :offset",
+                params, ENTRY);
         String nickname = viewer == null ? "" : jdbc.queryForList(
                 "SELECT nickname FROM suggestions WHERE user_id = ? ORDER BY id DESC LIMIT 1",
                 String.class, viewer).stream().findFirst().orElse("");
-        return jdbc.queryForObject("""
-                SELECT COUNT(*) - COUNT(applied_term_id), COUNT(applied_term_id) FROM suggestions
-                """, (rs, row) -> new Board(items, rs.getLong(1), rs.getLong(2), PAGE_SIZE,
+        return queries.queryForObject("SELECT COUNT(*) - COUNT(s.applied_term_id), COUNT(s.applied_term_id)"
+                + where, params, (rs, row) -> new Board(items, rs.getLong(1), rs.getLong(2), PAGE_SIZE,
                 canApply(principal), nickname));
     }
 
@@ -110,7 +128,8 @@ public class SuggestionService {
     }
 
     private Entry entry(long id, Long viewer) {
-        return jdbc.query(SELECT_ENTRY + " WHERE s.id = ?", ENTRY, viewer, viewer, id).stream()
+        return queries.query(SELECT_ENTRY.formatted("s.details") + FROM + " WHERE s.id = :id",
+                new MapSqlParameterSource("viewer", viewer).addValue("id", id), ENTRY).stream()
                 .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 

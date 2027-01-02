@@ -1,6 +1,8 @@
 package com.wordbank.backend;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -51,9 +53,18 @@ class SuggestionTests {
         jdbc.update("DELETE FROM users WHERE google_sub IN (?, ?, ?)", id, id + "-2", id + "-3");
     }
 
+    // Keep the board and its counts scoped to this test even when the DB already has posts.
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder board(String... params) {
+        var request = get(BOARD).param("q", id);
+        for (int i = 0; i < params.length; i += 2) request.param(params[i], params[i + 1]);
+        return request;
+    }
+
     private int create(String input) throws Exception {
+        var json = (tools.jackson.databind.node.ObjectNode) new ObjectMapper().readTree(input);
+        json.put("details", json.path("details").asString("") + id);
         var response = mvc.perform(post(BOARD).with(author).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(input))
+                .contentType(MediaType.APPLICATION_JSON).content(json.toString()))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.mine").value(true))
                 .andExpect(jsonPath("$.views").value(0)).andExpect(jsonPath("$.votes").value(0))
                 .andExpect(jsonPath("$.termId").doesNotExist()).andReturn().getResponse();
@@ -96,13 +107,13 @@ class SuggestionTests {
         }
 
         int post = create(INPUT);
-        mvc.perform(get(BOARD)).andExpect(status().isOk())
+        mvc.perform(board()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].title").value("사진을 옆으로 넘기기"))
                 .andExpect(jsonPath("$.items[0].nickname").value("새싹"))
                 .andExpect(jsonPath("$.items[0].mine").value(false))
                 .andExpect(jsonPath("$.items[0].userId").doesNotExist())
                 .andExpect(jsonPath("$.nickname").value("")).andExpect(jsonPath("$.canApply").value(false));
-        mvc.perform(get(BOARD).with(author)).andExpect(jsonPath("$.nickname").value("새싹"))
+        mvc.perform(board().with(author)).andExpect(jsonPath("$.nickname").value("새싹"))
                 .andExpect(jsonPath("$.items[0].views").value(0));
         mvc.perform(post(BOARD + "/" + post + "/views").with(csrf())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.views").value(1)).andExpect(jsonPath("$.mine").value(false));
@@ -125,12 +136,12 @@ class SuggestionTests {
                     .andExpect(jsonPath("$.votes").value(1)).andExpect(jsonPath("$.voted").value(true));
         }
         mvc.perform(post(BOARD + "/" + viewed + "/views").with(csrf())).andExpect(status().isOk());
-        mvc.perform(get(BOARD + "?sort=votes").with(voter))
+        mvc.perform(board("sort", "votes").with(voter))
                 .andExpect(jsonPath("$.items[*].id", contains(popular, latest, viewed)))
                 .andExpect(jsonPath("$.items[0].voted").value(true));
-        mvc.perform(get(BOARD + "?sort=views"))
+        mvc.perform(board("sort", "views"))
                 .andExpect(jsonPath("$.items[*].id", contains(viewed, latest, popular)));
-        mvc.perform(get(BOARD + "?sort=latest").with(author))
+        mvc.perform(board("sort", "latest").with(author))
                 .andExpect(jsonPath("$.items[*].id", contains(latest, viewed, popular)))
                 .andExpect(jsonPath("$.items[2].voted").value(false));
         mvc.perform(put(vote).with(admin).with(csrf())).andExpect(jsonPath("$.votes").value(2));
@@ -141,39 +152,58 @@ class SuggestionTests {
     }
 
     @Test
+    void searchIncludesLiteralSymbolsAndOnlyMineRequiresLogin() throws Exception {
+        int post = create(INPUT.replace("새싹", "잎" + id.substring(0, 8)).replace("사진을", "%_사진을"));
+        mvc.perform(get(BOARD).param("mine", "true")).andExpect(status().isUnauthorized());
+        mvc.perform(board("mine", "true").with(voter)).andExpect(jsonPath("$.openCount").value(0));
+        mvc.perform(board("mine", "true").with(author)).andExpect(jsonPath("$.items[0].id").value(post))
+                .andExpect(jsonPath("$.items[0].details").doesNotExist());
+        for (String q : new String[]{"잎" + id.substring(0, 8), "  %_사진  ", id}) {
+            mvc.perform(get(BOARD).param("q", q).param("mine", "true").with(author))
+                    .andExpect(jsonPath("$.items[0].id").value(post));
+        }
+        mvc.perform(get(BOARD).param("q", "_%").param("mine", "true").with(author))
+                .andExpect(jsonPath("$.openCount").value(0));
+        mvc.perform(get(BOARD).param("sort", "applied")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void pagesUseTheSameOrderAndCounts() throws Exception {
         int first = create(INPUT);
         for (int i = 0; i < 15; i++) create(INPUT);
-        mvc.perform(get(BOARD + "?sort=latest")).andExpect(jsonPath("$.items.length()").value(15))
+        mvc.perform(board("sort", "latest")).andExpect(jsonPath("$.items.length()").value(15))
                 .andExpect(jsonPath("$.openCount").value(16));
-        mvc.perform(get(BOARD + "?sort=latest&page=1")).andExpect(jsonPath("$.items.length()").value(1))
+        mvc.perform(board("sort", "latest", "page", "1")).andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].id").value(first)).andExpect(jsonPath("$.openCount").value(16));
     }
 
     @Test
     void reopeningOneOfTwoSuggestionsKeepsTheOtherCreditAndExistingVotes() throws Exception {
-        int first = create(INPUT);
-        int second = create(INPUT.replace("새싹", "구름"));
+        String firstName = "새싹" + id.substring(0, 8);
+        String secondName = "구름" + id.substring(0, 8);
+        int first = create(INPUT.replace("새싹", firstName));
+        int second = create(INPUT.replace("새싹", secondName));
         mvc.perform(put(BOARD + "/" + first + "/vote").with(voter).with(csrf())).andExpect(status().isOk());
         for (int id : new int[]{first, second}) {
             mvc.perform(put(BOARD + "/" + id + "/application").with(admin).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content(LINK)).andExpect(status().isNoContent());
         }
         mvc.perform(get("/api/v1/terms"))
-                .andExpect(jsonPath("$[?(@.id == 'carousel')].suggestedBy[*]", contains("새싹", "구름")));
+                .andExpect(jsonPath("$[?(@.id == 'carousel')].suggestedBy[*]", org.hamcrest.Matchers.hasItems(firstName, secondName)));
         mvc.perform(delete(BOARD + "/" + first + "/application").with(admin).with(csrf()))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/terms"))
-                .andExpect(jsonPath("$[?(@.id == 'carousel')].suggestedBy[*]", contains("구름")));
-        mvc.perform(get(BOARD).with(voter)).andExpect(jsonPath("$.items[0].voted").value(true))
+                .andExpect(jsonPath("$[?(@.id == 'carousel')].suggestedBy[*]", org.hamcrest.Matchers.allOf(hasItem(secondName), not(hasItem(firstName)))));
+        mvc.perform(board().with(voter)).andExpect(jsonPath("$.items[0].voted").value(true))
                 .andExpect(jsonPath("$.items[0].votes").value(1)).andExpect(jsonPath("$.appliedCount").value(1));
     }
 
     @Test
     void onlyVerifiedDevelopersCanLinkAndReopenSuggestions() throws Exception {
-        int post = create(INPUT);
+        String name = "새싹" + id.substring(0, 8);
+        int post = create(INPUT.replace("새싹", name));
         String application = BOARD + "/" + post + "/application";
-        mvc.perform(get(BOARD).with(admin)).andExpect(jsonPath("$.canApply").value(true));
+        mvc.perform(board().with(admin)).andExpect(jsonPath("$.canApply").value(true));
         for (var denied : new RequestPostProcessor[]{author, voter, developer(false)}) {
             mvc.perform(put(application).with(denied).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                     .content(LINK)).andExpect(status().isForbidden());
@@ -184,18 +214,17 @@ class SuggestionTests {
                 .content(LINK)).andExpect(status().isNoContent());
         mvc.perform(put(application).with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(LINK.replace("carousel", "button"))).andExpect(status().isConflict());
-        mvc.perform(get(BOARD)).andExpect(jsonPath("$.openCount").value(0))
+        mvc.perform(board()).andExpect(jsonPath("$.openCount").value(0))
                 .andExpect(jsonPath("$.appliedCount").value(1)).andExpect(jsonPath("$.items").isEmpty());
-        mvc.perform(get(BOARD + "?status=applied"))
+        mvc.perform(board("status", "applied"))
                 .andExpect(jsonPath("$.items[0].termId").value("carousel"))
                 .andExpect(jsonPath("$.items[0].appliedAt").isNotEmpty());
-        mvc.perform(get("/api/v1/terms")).andExpect(jsonPath("$[?(@.id == 'carousel')].suggestedBy[0]",
-                contains("새싹")));
+        mvc.perform(get("/api/v1/terms")).andExpect(jsonPath("$[?(@.id == 'carousel')].suggestedBy[*]", hasItem(name)));
         mvc.perform(put(BOARD + "/" + post + "/vote").with(voter).with(csrf()))
                 .andExpect(status().isConflict());
         mvc.perform(delete(application).with(voter).with(csrf())).andExpect(status().isForbidden());
         mvc.perform(delete(application).with(admin).with(csrf())).andExpect(status().isNoContent());
-        mvc.perform(get(BOARD)).andExpect(jsonPath("$.items[0].id").value(post));
-        mvc.perform(get("/api/v1/terms")).andExpect(jsonPath("$[?(@.id == 'carousel')].suggestedBy[0]").isEmpty());
+        mvc.perform(board()).andExpect(jsonPath("$.items[0].id").value(post));
+        mvc.perform(get("/api/v1/terms")).andExpect(jsonPath("$[?(@.id == 'carousel')].suggestedBy[*]", not(hasItem(name))));
     }
 }

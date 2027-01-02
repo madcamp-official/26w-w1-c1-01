@@ -19,8 +19,11 @@ public class SuggestionController {
     public SuggestionService.Board list(@AuthenticationPrincipal OAuth2User principal,
                                          @RequestParam(defaultValue = "open") String status,
                                          @RequestParam(defaultValue = "votes") String sort,
-                                         @RequestParam(defaultValue = "0") int page) {
-        return suggestions.list(principal == null ? null : users.idOf(principal), principal, status, sort, page);
+                                         @RequestParam(defaultValue = "0") int page,
+                                         @RequestParam(defaultValue = "") String q,
+                                         @RequestParam(defaultValue = "false") boolean mine) {
+        return suggestions.list(principal == null ? null : users.idOf(principal), principal,
+                status, sort, page, q, mine);
     }
 
     @PostMapping

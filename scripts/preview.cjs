@@ -13,9 +13,10 @@ const root = realpathSync(path.resolve(__dirname, '..'));
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const types = {
   '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp'
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
+  '.woff2': 'font/woff2'
 };
-const allowed = /^\/(?:index\.html|scripts\/preview-checks\.js|(?:assets\/(?:css|images|js)|data)\/[\w.-]+)$/;
+const allowed = /^\/(?:index\.html|scripts\/preview-checks\.js|assets\/fonts\/PretendardVariable\.woff2|(?:assets\/(?:css|images|js)|data)\/[\w.-]+)$/;
 
 function serve(req, res) {
   const origin = '127.0.0.1:' + req.socket.localPort;

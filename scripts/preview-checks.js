@@ -21,6 +21,12 @@ async function checkPage(width) {
       await new Promise(resolve => setTimeout(resolve, 20));
     }
     check(find('.grid article'), '용어 목록');
+    const font = '700 16px "Pretendard Variable"';
+    const faces = await page.fonts.load(font,'용어블록');
+    await page.fonts.ready;
+    check(faces.some(face => face.status === 'loaded') && page.fonts.check(font,'용어블록')
+      && app.getComputedStyle(find('h1')).fontFamily.startsWith('"Pretendard Variable"'),
+      '내장 Pretendard 웹폰트 로드와 적용');
     const images = [...page.images].filter(image => image.hasAttribute('src'));
     await Promise.all(images.map(image => image.decode()));
     check(images.length >= 2 && images.every(image => image.naturalWidth > 0), '이미지 로딩');
@@ -559,7 +565,7 @@ async function run() {
   const result = document.querySelector('#result');
   try {
     for (const width of [1280, 390]) await checkPage(width);
-    result.textContent = 'PASS 1280px / 390px · 계정 전환과 세션 만료 복구, 건의 작성·조회·추천·반영·블록 연결, 북마크 위치 유지, 편집 닫기·목록 복귀, 용어 추가·취소·수정 저장, 초안 분리·복원, 새로고침 경고, 전체 지우기·목록 스크롤, 검색 및 예시';
+    result.textContent = 'PASS 1280px / 390px · 내장 웹폰트, 계정 전환과 세션 만료 복구, 건의 작성·조회·추천·반영·블록 연결, 북마크 위치 유지, 편집 닫기·목록 복귀, 용어 추가·취소·수정 저장, 초안 분리·복원, 새로고침 경고, 전체 지우기·목록 스크롤, 검색 및 예시';
   } catch (error) {
     result.textContent = 'FAIL ' + error.message;
   }

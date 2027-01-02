@@ -100,11 +100,8 @@ function popup(title,desc,ok,action){
  $('.confirm',dialog).lastElementChild.onclick=()=>{dialog.close();action?.()};
  dialog.showModal();
 }
-function makeCard(t){
- const card=document.createElement('article');
- card.className=t.color;
- if(t.visual)card.classList.add('visual','visual-'+t.id);card.id='term-'+t.id;card.tabIndex=-1;card.setAttribute('aria-labelledby','title-'+t.id);
- card.innerHTML=`<div class="stage"><span class="done"></span><div class="demo ${escapeHtml(t.page)}"></div></div><div class="copy"><div class="title"><h2 id="title-${escapeHtml(t.id)}">${escapeHtml(t.ko)}<small lang="en">${escapeHtml(t.en)}</small></h2><button class="save" aria-label="${escapeHtml(t.ko)} 북마크" aria-pressed="${saved.has(t.id)}">${icon('bookmark',23)}</button></div><p>${escapeHtml(t.desc)}</p></div>`;
+function showCredits(card,t){
+ $('.term-credit',card)?.remove();
  if(t.suggestedBy?.length){
   const credit=document.createElement('div');
   credit.className='term-credit';
@@ -112,6 +109,23 @@ function makeCard(t){
   credit.append('건의 · '+[...new Set(t.suggestedBy)].join(', '));
   $('.copy',card).append(credit);
  }
+}
+async function refreshCredits(){
+ try{
+  const latest=await api('/terms');
+  setCatalogTerms(latest);
+  for(const t of terms){
+   const card=document.getElementById('term-'+t.id);
+   if(card)showCredits(card,t);
+  }
+ }catch{ /* Keep the current catalog available while offline. */ }
+}
+function makeCard(t){
+ const card=document.createElement('article');
+ card.className=t.color;
+ if(t.visual)card.classList.add('visual','visual-'+t.id);card.id='term-'+t.id;card.tabIndex=-1;card.setAttribute('aria-labelledby','title-'+t.id);
+ card.innerHTML=`<div class="stage"><span class="done"></span><div class="demo ${escapeHtml(t.page)}"></div></div><div class="copy"><div class="title"><h2 id="title-${escapeHtml(t.id)}">${escapeHtml(t.ko)}<small lang="en">${escapeHtml(t.en)}</small></h2><button class="save" aria-label="${escapeHtml(t.ko)} 북마크" aria-pressed="${saved.has(t.id)}">${icon('bookmark',23)}</button></div><p>${escapeHtml(t.desc)}</p></div>`;
+ showCredits(card,t);
  $('.save',card).onclick=e=>{
   const was=saved.has(t.id);
   if(was)saved.delete(t.id);else saved.add(t.id);
@@ -172,6 +186,7 @@ function navigate(next,push=true){
   if(!push)history.pushState(null,'','#'+page);
   return;
  }
+ if((page==='suggestions'||page==='applied')&&!['suggestions','applied'].includes(next))refreshCredits();
  page=Object.hasOwn(pages,next)?next:'find';filter=-1;limit=12;
  if(page==='find')discovery().value='';
  const hash=page==='find'?'#home':'#'+page;

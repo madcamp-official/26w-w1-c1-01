@@ -74,6 +74,7 @@ article:focus:has(.term-credit){outline:3px solid #6245bd;outline-offset:6px}
 .suggestion-details{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
 .suggestion-actions{flex-wrap:wrap;gap:12px;margin:22px 0 4px}
 .suggestion-admin{border-top:1px solid #deded9;gap:14px;justify-content:flex-end;align-items:end;padding-top:18px;margin-top:20px}
+#suggestionDialog .suggestion-admin select{min-width:0;appearance:auto;padding-right:4px}
 .suggestion-admin label{flex:1;min-width:0}
 .suggestion-admin button{flex:none}
 .suggestion-admin button:only-child{color:#a12929}
@@ -122,6 +123,7 @@ article:focus:has(.term-credit){outline:3px solid #6245bd;outline-offset:6px}
  #suggestionDialog .confirm button,.suggestion-admin button{font-size:.92rem;padding:9px 13px}
 }
 @media(max-width:390px){
+ .suggestion-admin{flex-direction:column;align-items:stretch}
  #boardSort button{font-size:.83rem;padding:7px 9px}
  #boardSearch{gap:6px}
  #boardSearch>div{padding-left:9px;gap:0}

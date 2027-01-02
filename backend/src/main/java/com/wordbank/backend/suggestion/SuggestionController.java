@@ -33,6 +33,11 @@ public class SuggestionController {
         return suggestions.create(users.idOf(principal), input);
     }
 
+    @GetMapping("/{id}")
+    public SuggestionService.Entry detail(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id) {
+        return suggestions.entry(id, principal == null ? null : users.idOf(principal));
+    }
+
     @PostMapping("/{id}/views")
     public SuggestionService.Entry view(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id) {
         return suggestions.view(id, principal == null ? null : users.idOf(principal));
@@ -51,13 +56,15 @@ public class SuggestionController {
     @PutMapping("/{id}/application")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void apply(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id,
+                      @RequestParam(defaultValue = "0") long revision,
                       @Valid @RequestBody SuggestionService.Application input) {
-        suggestions.apply(id, principal, input.termId());
+        suggestions.apply(id, principal, input.termId(), revision);
     }
 
     @DeleteMapping("/{id}/application")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void reopen(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id) {
-        suggestions.apply(id, principal, null);
+    public void reopen(@AuthenticationPrincipal OAuth2User principal, @PathVariable long id,
+                       @RequestParam(required = false) Long revision) {
+        suggestions.apply(id, principal, null, revision);
     }
 }

@@ -141,6 +141,28 @@ const suggestions = (() => {
   return li;
  }
 
+ // Keep the current rows in place until the reader explicitly changes the list.
+ function updateRow(item){
+  if(board.hidden)return;
+  const original=$(`li[data-id="${item.id}"]`,list);
+  if(!original)return;
+  if(!!item.termId!==(page==='applied')){render(index);return}
+  const focused=document.activeElement;
+  const target=focused===original.querySelector('.suggestion-vote')?'.suggestion-vote':'.read-suggestion';
+  const restore=original.contains(focused);
+  const replacement=row(item);
+  original.replaceWith(replacement);
+  if(restore)$(target,replacement).focus({preventScroll:true});
+ }
+
+ function changed(id,source){
+  if(board.hidden)return;
+  const show=source.isConnected&&modal.open&&modal.contains(source);
+  render(index);
+  if(show)open(id,false,'이 건의가 변경되어 최신 내용을 다시 불러왔어요.');
+  else notify('건의가 변경되어 목록을 다시 불러왔어요.');
+ }
+
  function voteButton(item,inModal=false){
   const button=document.createElement('button');
   const closed=!!item.termId||item.mine;
@@ -152,18 +174,23 @@ const suggestions = (() => {
   if(closed)button.title=item.termId?'반영이 완료된 건의예요.':'내 건의는 추천할 수 없어요.';
   button.onclick=async()=>{
    if(!currentUser){login();return}
-   button.disabled=true;
+   if(button.hasAttribute('aria-busy'))return;
+   button.setAttribute('aria-busy','true');
    try{
     const updated=await api('/suggestions/'+item.id+'/vote',item.voted?'DELETE':'PUT');
     if(inModal&&modal.open&&button.isConnected){
      const replacement=voteButton(updated,true);
+     const restore=document.activeElement===button;
      button.replaceWith(replacement);
-     replacement.focus({preventScroll:true});
+     if(restore)replacement.focus({preventScroll:true});
+     $('.suggestion-error',modal).textContent='';
     }
-    if(!board.hidden)await render(index);
+    updateRow(updated);
+    if(!inModal)notify(updated.voted?'추천했어요.':'추천을 취소했어요.');
    }catch(error){
-    button.disabled=false;
-    const message=error.status===409?'이미 반영된 건의예요.':error.status===401?'다시 로그인해 주세요.':'추천을 변경하지 못했어요. 다시 시도해 주세요.';
+    button.removeAttribute('aria-busy');
+    if([404,409].includes(error.status)){changed(item.id,button);return}
+    const message=error.status===401?'다시 로그인해 주세요.':'추천을 변경하지 못했어요. 다시 시도해 주세요.';
     if(inModal&&button.isConnected)$('.suggestion-error',modal).textContent=message;
     else notify(message);
    }
@@ -225,7 +252,7 @@ const suggestions = (() => {
   return $('.suggestion-body',modal);
  }
 
- async function open(id){
+ async function open(id,count=true,message=''){
   const body=frame('건의 보기');
   modal.onclose=()=>{
    if(!board.hidden&&!modal.open)$(`[data-id="${id}"] .read-suggestion`,list)?.focus({preventScroll:true});
@@ -233,9 +260,10 @@ const suggestions = (() => {
   body.textContent='건의를 불러오고 있어요.';
   try{
    // Only opening a post counts as a view. Sorting and voting never call this endpoint.
-   const item=await api('/suggestions/'+id+'/views','POST');
-   if(!board.hidden)render(index);
+   const item=await (count?api('/suggestions/'+id+'/views','POST'):api('/suggestions/'+id));
+   updateRow(item);
    if(!modal.open||!body.isConnected)return;
+   $('.suggestion-error',modal).textContent=message;
    body.innerHTML=`<div class="suggestion-head">${kind(item)}<strong>${escapeHtml(item.title)}</strong></div>
     ${meta(item)}
     ${item.details?`<p class="suggestion-details">${escapeHtml(item.details)}</p>`:''}
@@ -246,8 +274,11 @@ const suggestions = (() => {
     actions.append(termLink(item));
    }
    if(canApply)adminControls(body,item);
-  }catch{
-   body.textContent='건의를 불러오지 못했어요. 다시 시도해 주세요.';
+  }catch(error){
+   if(error.status===404){
+    body.textContent='삭제된 건의예요.';
+    if(!board.hidden)render(index);
+   }else body.textContent='건의를 불러오지 못했어요. 다시 시도해 주세요.';
   }
  }
 
@@ -329,10 +360,18 @@ const suggestions = (() => {
   if(item.termId){
    controls.innerHTML='<button>반영 취소</button>';
   }else{
-   controls.innerHTML=`<label>반영할 용어 블록<select><option value="">블록 선택</option></select></label>
+   controls.innerHTML=`<label>반영할 용어 블록<input type="search" aria-label="블록 검색" placeholder="한글·영문 이름 검색"><select aria-label="블록 선택"><option value="">블록 선택</option></select></label>
     <button class="play mint">반영하기</button>`;
    const select=$('select',controls);
-   for(const t of terms)select.add(new Option(`${t.ko} (${t.en})`,t.id));
+   const search=$('input',controls);
+   search.oninput=()=>{
+    const query=search.value.trim().toLowerCase();
+    const matches=terms.filter(t=>(t.ko+' '+t.en).toLowerCase().includes(query));
+    select.replaceChildren(new Option(matches.length?'블록 선택 ('+matches.length+')':'일치하는 블록 없음',''));
+    for(const t of matches)select.add(new Option(`${t.ko} (${t.en})`,t.id));
+    if(matches.length===1)select.selectedIndex=1;
+   };
+   search.oninput();
   }
   const button=$('button',controls);
   const error=$('.suggestion-error',modal);
@@ -342,9 +381,10 @@ const suggestions = (() => {
    if(item.termId&&!window.confirm('블록 연결을 해제하고 건의 게시판으로 되돌릴까요?'))return;
    button.disabled=true;
    try{
-    await api('/suggestions/'+item.id+'/application',item.termId?'DELETE':'PUT',item.termId?undefined:{termId});
+    await api('/suggestions/'+item.id+'/application?revision='+item.revision,item.termId?'DELETE':'PUT',item.termId?undefined:{termId});
    }catch(e){
-    error.textContent=e.status===409?'이미 다른 블록에 반영된 건의예요.':'반영 상태를 변경하지 못했어요. 권한과 블록을 확인해 주세요.';
+    if([404,409].includes(e.status)){changed(item.id,button);return}
+    error.textContent='반영 상태를 변경하지 못했어요. 권한과 블록을 확인해 주세요.';
     button.disabled=false;
     return;
    }

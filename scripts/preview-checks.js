@@ -294,7 +294,7 @@ async function checkPage(width) {
 }
 
 async function checkSuggestions(app,find,check) {
-  const post = {id:1,nickname:'<새싹>',kind:'term',title:'버튼',details:'<b>눌러 보기</b>',
+  const post = {id:1,revision:0,nickname:'<새싹>',kind:'term',title:'버튼',details:'<b>눌러 보기</b>',
     createdAt:'2027-01-01T12:00:00Z',votes:2,voted:false,mine:false,views:0};
   const items = [post];
   let admin = false, query, retryId, finishWrite;
@@ -325,7 +325,7 @@ async function checkSuggestions(app,find,check) {
       post.votes += post.voted ? 1 : -1;
       return {...post};
     }
-    if (path === '/suggestions/1/application' && method === 'PUT') {
+    if (path === '/suggestions/1/application?revision=0' && method === 'PUT') {
       Object.assign(post, {termId:body.termId,termName:'버튼',appliedAt:post.createdAt});
       return;
     }
@@ -396,7 +396,15 @@ async function checkSuggestions(app,find,check) {
   admin = true;
   await click('#boardSort [data-sort="votes"]');
   await click('.read-suggestion');
-  find('.suggestion-admin select').value = 'button';
+  const blockSearch = find('.suggestion-admin input');
+  blockSearch.value = 'button';
+  blockSearch.dispatchEvent(new app.Event('input'));
+  const select = find('.suggestion-admin select');
+  const apply = find('.suggestion-admin button').getBoundingClientRect();
+  const bounds = select.getBoundingClientRect();
+  check([...select.options].some(o=>o.value==='button') && (bounds.right<=apply.left || bounds.bottom<=apply.top),
+    '개발자 블록 검색 및 반영 버튼 간격');
+  select.value = 'button';
   await click('.suggestion-admin button');
   check(!modal.open && query.get('sort') === 'applied' && query.get('status') === 'applied' && find('.term-link')
     && find('#suggestionList .suggestion-vote').disabled, '반영한 건의 분리와 추천 마감');

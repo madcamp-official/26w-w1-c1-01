@@ -109,3 +109,10 @@ CREATE TABLE IF NOT EXISTS `suggestion_requests` (
   FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   FOREIGN KEY (`suggestion_id`) REFERENCES `suggestions` (`id`) ON DELETE SET NULL
 );
+
+-- 기존 글은 변경 이력이 없으므로 버전 0에서 시작한다.
+CREATE TABLE IF NOT EXISTS `suggestion_revisions` (
+  `suggestion_id` bigint PRIMARY KEY,
+  `revision` bigint NOT NULL,
+  FOREIGN KEY (`suggestion_id`) REFERENCES `suggestions` (`id`) ON DELETE CASCADE
+);

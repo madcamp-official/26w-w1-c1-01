@@ -202,12 +202,29 @@ class SuggestionTests {
         }
         mvc.perform(get("/api/v1/terms"))
                 .andExpect(jsonPath("$[?(@.id == 'carousel')].suggestedBy[*]", org.hamcrest.Matchers.hasItems(firstName, secondName)));
-        mvc.perform(delete(BOARD + "/" + first + "/application").with(admin).with(csrf()))
+        mvc.perform(delete(BOARD + "/" + first + "/application?revision=1").with(admin).with(csrf()))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/terms"))
                 .andExpect(jsonPath("$[?(@.id == 'carousel')].suggestedBy[*]", org.hamcrest.Matchers.allOf(hasItem(secondName), not(hasItem(firstName)))));
         mvc.perform(board().with(voter)).andExpect(jsonPath("$.items[0].voted").value(true))
                 .andExpect(jsonPath("$.items[0].votes").value(1)).andExpect(jsonPath("$.appliedCount").value(1));
+    }
+
+    @Test
+    void oldWindowCannotUndoLaterApplicationEvenToSameBlock() throws Exception {
+        int post = create(INPUT);
+        String detail = BOARD + "/" + post;
+        String url = detail + "/application";
+        for (int revision : new int[]{0, 2}) {
+            mvc.perform(put(url + "?revision=" + revision).with(admin).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content(LINK)).andExpect(status().isNoContent());
+            mvc.perform(delete(url + "?revision=1").with(admin).with(csrf()))
+                    .andExpect(revision == 0 ? status().isNoContent() : status().isConflict());
+        }
+        mvc.perform(get(detail)).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(3))
+                .andExpect(jsonPath("$.termId").value("carousel")).andExpect(jsonPath("$.views").value(0));
+        mvc.perform(get(BOARD).param("q", "Carousel").param("mine", "true").param("status", "applied")
+                .param("sort", "applied").with(author)).andExpect(jsonPath("$.items[0].id").value(post));
     }
 
     @Test
@@ -235,7 +252,8 @@ class SuggestionTests {
         mvc.perform(put(BOARD + "/" + post + "/vote").with(voter).with(csrf()))
                 .andExpect(status().isConflict());
         mvc.perform(delete(application).with(voter).with(csrf())).andExpect(status().isForbidden());
-        mvc.perform(delete(application).with(admin).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete(application).with(admin).with(csrf())).andExpect(status().isConflict());
+        mvc.perform(delete(application + "?revision=1").with(admin).with(csrf())).andExpect(status().isNoContent());
         mvc.perform(board()).andExpect(jsonPath("$.items[0].id").value(post));
         mvc.perform(get("/api/v1/terms")).andExpect(jsonPath("$[?(@.id == 'carousel')].suggestedBy[*]", not(hasItem(name))));
     }

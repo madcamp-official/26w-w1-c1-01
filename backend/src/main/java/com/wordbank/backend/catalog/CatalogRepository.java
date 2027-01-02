@@ -17,7 +17,7 @@ public class CatalogRepository {
 
     public record Category(String slug, String name, String description, List<String> groups) {}
     public record Term(String id, String page, int group, String ko, String en, String desc,
-                       String extra, String cue, String request, boolean visual) {}
+                       String extra, String cue, String request, boolean visual, List<String> suggestedBy) {}
 
     public List<Category> categories() {
         Map<String, Category> pages = new LinkedHashMap<>();
@@ -36,15 +36,24 @@ public class CatalogRepository {
     }
 
     public List<Term> terms() {
+        Map<Long, List<String>> credits = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT applied_term_id, nickname FROM suggestions WHERE applied_term_id IS NOT NULL
+                GROUP BY applied_term_id, user_id, nickname
+                ORDER BY MIN(applied_at), MIN(id)
+                """, rs -> {
+            credits.computeIfAbsent(rs.getLong(1), key -> new ArrayList<>()).add(rs.getString(2));
+        });
         return jdbc.query("""
                 SELECT t.slug, c.slug, g.sort_order, t.korean_name, t.english_name, t.description,
-                       t.extra_keywords, t.search_cues, t.ai_request, t.is_visual_example
+                       t.extra_keywords, t.search_cues, t.ai_request, t.is_visual_example, t.id
                 FROM terms t JOIN term_groups g ON t.term_group_id = g.id
                 JOIN categories c ON g.category_id = c.id
                 ORDER BY t.sort_order, t.id
                 """, (rs, row) -> new Term(rs.getString(1), rs.getString(2), rs.getInt(3),
                 rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7),
-                rs.getString(8), rs.getString(9), rs.getBoolean(10)));
+                rs.getString(8), rs.getString(9), rs.getBoolean(10),
+                credits.getOrDefault(rs.getLong(11), List.of())));
     }
 
     public long termId(String slug) {

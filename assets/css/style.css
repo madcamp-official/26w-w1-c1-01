@@ -1,4 +1,12 @@
-:root{--ink:#191a19;--paper:#fbfbf8;--green:#aeef66;--purple:#ab85ff;--yellow:#ffce42;--line:1.6px solid var(--ink);color:var(--ink);background:var(--paper);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans CJK KR","Malgun Gothic",sans-serif;letter-spacing:-.035em}
+/* Pretendard v1.3.9 · SIL OFL 1.1 · ../fonts/Pretendard-LICENSE.txt */
+@font-face{
+ font-family:"Pretendard Variable";
+ font-style:normal;
+ font-weight:100 900;
+ font-display:swap;
+ src:url("../fonts/PretendardVariable.woff2") format("woff2");
+}
+:root{--ink:#191a19;--paper:#fbfbf8;--green:#aeef66;--purple:#ab85ff;--yellow:#ffce42;--line:1.6px solid var(--ink);color:var(--ink);background:var(--paper);font:16px/1.55 "Pretendard Variable",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans CJK KR","Malgun Gothic",sans-serif;letter-spacing:-.012em}
 html{scrollbar-gutter:stable}
 *{box-sizing:border-box}
 body,h1,h2,p{margin:0}
@@ -14,10 +22,10 @@ i{display:inline-flex;font-style:normal}
 header{background:white;border-bottom:var(--line)}
 .bar,.tools,nav,.hero,.toolbar,#filters,#progress,.title,footer,.searchline{display:flex;align-items:center}
 .bar{height:78px;gap:clamp(38px,6vw,90px)}
-.brand{font-size:1.52rem;font-weight:900;letter-spacing:-.08em;gap:7px;white-space:nowrap;-webkit-text-stroke:.65px}
+.brand{font-size:1.52rem;font-weight:900;letter-spacing:-.035em;gap:7px;white-space:nowrap}
 nav{height:100%;gap:clamp(24px,3.1vw,48px)}
 nav button{height:100%;position:relative;font-size:1.06rem;padding:0 3px;white-space:nowrap}
-nav button.active{font-weight:800;-webkit-text-stroke:.25px}
+nav button.active{font-weight:800}
 nav button.active:after{content:"";height:4px;width:100%;position:absolute;bottom:-1px;background:var(--ink);border-radius:8px}
 nav button.active svg{fill:var(--green)}
 nav button:hover svg,.save:hover svg,#saved:hover svg{fill:var(--green)}
@@ -44,7 +52,7 @@ kbd{border:1px solid #d9dad4;border-radius:5px;padding:0 7px;font:14px/21px sans
 #saved.active svg,.save[aria-pressed=true] svg{fill:var(--yellow)}
 .hero{justify-content:space-between;min-height:218px;padding:24px 0 20px}
 .hero img{max-width:43%;height:auto;width:380px;margin-right:3%}
-h1{font-size:clamp(2.5rem,4vw,3.35rem);line-height:1.28;letter-spacing:-.075em;font-weight:900;-webkit-text-stroke:1.2px}
+h1{font-size:clamp(2.5rem,4vw,3.35rem);line-height:1.28;letter-spacing:-.035em;font-weight:900}
 h1 strong{font-weight:inherit;position:relative;white-space:nowrap;z-index:0}
 h1 strong:after{content:"";position:absolute;z-index:-1;background:var(--green);height:31%;bottom:9%;left:-2%;right:-4%;transform:rotate(-2deg);border-radius:42% 12% 42% 20%}
 #intro{font-size:1.125rem;margin-top:14px}
@@ -73,15 +81,15 @@ article:focus-visible{outline-offset:6px}
 .done:empty{display:none}
 .copy{padding:18px 21px 23px}
 .title{justify-content:space-between;margin-bottom:6px}
-h2{font-size:1.38rem;font-weight:800;letter-spacing:-.055em;display:flex;align-items:baseline;gap:10px;-webkit-text-stroke:.3px}
-h2 small{font-size:.95rem;font-weight:400;letter-spacing:0;-webkit-text-stroke:0}
+h2{font-size:1.38rem;font-weight:800;letter-spacing:-.022em;display:flex;align-items:baseline;gap:10px}
+h2 small{font-size:.95rem;font-weight:400;letter-spacing:0}
 .save{width:38px;height:38px;margin:-3px -8px -3px 0;border-radius:10px;flex-shrink:0}
 .copy p{line-height:1.62;text-wrap:pretty}
 footer{margin:54px 0 0;border-top:1px solid #d7d8d3;padding:22px 0 36px;font-weight:800}
 footer button{font-size:.875rem;font-weight:400;text-decoration:underline;text-underline-offset:3px}
 .push,.play,.field,select,.num button,.confirm button{background:white;border:2px solid var(--ink);border-radius:11px;box-shadow:2px 3px var(--ink);padding:10px 18px;outline-offset:5px}
 .push,.play{background:var(--accent);font-weight:750;transition:transform .12s,box-shadow .12s}
-.push{font-size:1.13rem;padding:13px 29px;position:relative;border-radius:13px;box-shadow:3px 4px var(--ink);-webkit-text-stroke:.2px}
+.push{font-size:1.13rem;padding:13px 29px;position:relative;border-radius:13px;box-shadow:3px 4px var(--ink)}
 .push:hover,.play:hover,.num button:hover{transform:translateY(-2px);box-shadow:3px 5px var(--ink)}
 .push:active,.play:active,.num button:active,.confirm button:active{transform:translate(2px,3px);box-shadow:none}
 .rays{position:absolute;right:-26px;top:-24px;pointer-events:none}
@@ -185,7 +193,7 @@ dialog p{margin:12px 0 22px}
 @media(max-width:620px){
  .wrap{width:90%}
  .hero{min-height:0;display:block;position:relative;padding:36px 0 19px}
- h1{font-size:clamp(1.65rem,6.6vw,2.2rem);-webkit-text-stroke:.7px}
+ h1{font-size:clamp(1.65rem,6.6vw,2.2rem)}
  .hero img{position:absolute;top:18px;width:34%;height:70px;object-fit:contain;right:0}
  #intro{margin-top:23px;font-size:1rem}
  .grid{grid-template-columns:minmax(0,1fr);gap:20px}

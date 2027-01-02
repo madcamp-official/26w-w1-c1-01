@@ -3,6 +3,10 @@
 const $ = (s,root=document)=>root.querySelector(s);
 const $$ = (s,root=document)=>[...root.querySelectorAll(s)];
 const paths = {
+ suggestions:'<path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M8 9h8m-8 4h5"/>',
+ pencil:'<path d="m15 5 4 4M4 20l1-5L17 3a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L9 19Z"/>',
+ vote:'<path d="M7 10H3v11h4zM7 10l5-7c1-1 3 0 3 2l-1 4h5a2 2 0 0 1 2 2l-2 8a2 2 0 0 1-2 2H7"/>',
+ eye:'<path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/>',
  find:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
  motion:'<path d="M10 4v16l11-8ZM2 8h4M1 12h5M3 16h3"/>',
  document:'<path d="M7 3h10l3 3v14H4V3ZM8 9h6m-6 4h8m-8 4h5"/>',
@@ -30,6 +34,8 @@ function escapeHtml(text) {
 }
 const pages={
  find:['홈','원하는 모습을 검색하고 AI에게 건넬 프롬프트를 만들어 보세요.',[]],
+ suggestions:['건의함'],
+ applied:['반영된 건의'],
  saved:['북마크','다시 보고 싶은 용어를 모아 두는 곳이에요.',[]]
 };
 let categories=[],terms=[],saved=new Set(),done=new Set();
@@ -55,6 +61,9 @@ async function loadCatalog(){
  categories=sections.map(section=>section.slug);
  for(const {slug,name,description,groups} of sections)pages[slug]=[name,description,groups];
  pages.saved[2]=sections.map(section=>section.name);
+ setCatalogTerms(items);
+}
+function setCatalogTerms(items){
  const colors=new Map();
  terms=items.map(item=>{
   const key=item.page+'-'+item.visual;
@@ -91,11 +100,34 @@ function popup(title,desc,ok,action){
  $('.confirm',dialog).lastElementChild.onclick=()=>{dialog.close();action?.()};
  dialog.showModal();
 }
+function showCredits(card,t){
+ $('.term-credit',card)?.remove();
+ if(t.suggestedBy?.length){
+  const credit=document.createElement('div');
+  credit.className='term-credit';
+  credit.innerHTML=icon('suggestions',16);
+  const names=new Map();
+  for(const name of t.suggestedBy)names.set(name,(names.get(name)||0)+1);
+  credit.append('건의 · '+[...names].map(([name,n])=>n>1?`${name} (${n}명)`:name).join(', '));
+  $('.copy',card).append(credit);
+ }
+}
+async function refreshCredits(){
+ try{
+  const latest=await api('/terms');
+  setCatalogTerms(latest);
+  for(const t of terms){
+   const card=document.getElementById('term-'+t.id);
+   if(card)showCredits(card,t);
+  }
+ }catch{ /* Keep the current catalog available while offline. */ }
+}
 function makeCard(t){
  const card=document.createElement('article');
  card.className=t.color;
  if(t.visual)card.classList.add('visual','visual-'+t.id);card.id='term-'+t.id;card.tabIndex=-1;card.setAttribute('aria-labelledby','title-'+t.id);
  card.innerHTML=`<div class="stage"><span class="done"></span><div class="demo ${escapeHtml(t.page)}"></div></div><div class="copy"><div class="title"><h2 id="title-${escapeHtml(t.id)}">${escapeHtml(t.ko)}<small lang="en">${escapeHtml(t.en)}</small></h2><button class="save" aria-label="${escapeHtml(t.ko)} 북마크" aria-pressed="${saved.has(t.id)}">${icon('bookmark',23)}</button></div><p>${escapeHtml(t.desc)}</p></div>`;
+ showCredits(card,t);
  $('.save',card).onclick=e=>{
   const was=saved.has(t.id);
   if(was)saved.delete(t.id);else saved.add(t.id);
@@ -122,18 +154,27 @@ function renderGrid(){
  }
  progress();updatePicks();
 }
-function render(){
+function render(boardState){
+ const board=page==='suggestions'||page==='applied';
  document.body.classList.toggle('finding',page==='find');
+ $('#catalogView').hidden=board;
+ $('#suggestionBoard').hidden=!board;
+ $('#reset').hidden=board;
  $('#more').hidden=true;
  const [title,description,groups]=pages[page];
  $$('nav button,#saved').forEach(b=>{
-  const selected=b.dataset.page===page;
+  const selected=b.dataset.page===(board?'suggestions':page);
   b.classList.toggle('active',selected);b.setAttribute('aria-pressed',selected);
  });
- $('h1').innerHTML=page==='find'?'이런 건 <strong>뭐라고</strong> 부르지?':page==='saved'?'내 <strong>북마크</strong>':`${escapeHtml(title)} 용어 <strong>놀이터</strong>`;
+ document.title=title+' · 용어블록';
+ if(board){
+  grid.replaceChildren();
+  suggestions.enter(boardState);
+  return;
+ }
+ $('#catalogView h1').innerHTML=page==='find'?'이런 건 <strong>뭐라고</strong> 부르지?':page==='saved'?'내 <strong>북마크</strong>':`${escapeHtml(title)} 용어 <strong>놀이터</strong>`;
  $('#intro').textContent=description;
  $('.hero img').src=page==='game'?'assets/images/play-game.svg':'assets/images/play.svg';
- document.title=title+' · 용어블록';
  $('#filters').innerHTML=['전체',...groups].map((s,i)=>`<button class="${filter===i-1?'active':''}" aria-pressed="${filter===i-1}">${escapeHtml(s)}</button>`).join('');
  $$('#filters button').forEach((b,i)=>b.onclick=()=>{
   filter=i-1;
@@ -142,15 +183,24 @@ function render(){
  });
  renderGrid();
 }
-function navigate(next,push=true){
+function navigate(next,push=true,restore=history.state){
+ if(push&&!$('#suggestionBoard').hidden&&next!==page){
+  // Preserve the outgoing tab's own filters before navigating to a block.
+  history.replaceState({...history.state,scroll:window.scrollY},'');
+ }
+ if(!suggestions.close()){
+  if(!push)history.pushState(null,'','#'+page);
+  return;
+ }
+ if((page==='suggestions'||page==='applied')&&!['suggestions','applied'].includes(next))refreshCredits();
  page=Object.hasOwn(pages,next)?next:'find';filter=-1;limit=12;
  if(page==='find')discovery().value='';
  const hash=page==='find'?'#home':'#'+page;
  if(push&&location.hash!==hash)history.pushState(null,'',hash);
- render();window.scrollTo(0,0);
+ render(push?null:restore);window.scrollTo(0,0);
 }
 function bindNavigation(){
- $('nav').innerHTML=categories.map(key=>`<button data-page="${escapeHtml(key)}">${icon(key)}${escapeHtml(pages[key][0])}</button>`).join('');
+ $('nav').innerHTML=[...categories,'suggestions'].map(key=>`<button data-page="${escapeHtml(key)}">${icon(key)}${escapeHtml(pages[key][0])}</button>`).join('');
  $('#saved').dataset.page='saved';
  $$('nav button,#saved').forEach(b=>b.onclick=()=>navigate(b.dataset.page));
  $('.brand').onclick=e=>{e.preventDefault();navigate('find')};
@@ -160,11 +210,15 @@ function bindNavigation(){
  });
  $('#reset').onclick=()=>popup('체험 기록을 초기화할까요?','모든 분야의 체험 완료 표시가 사라져요. 북마크는 그대로 유지돼요.','초기화',()=>{done.clear();persist('/progress','DELETE');renderGrid();notify('체험 기록을 초기화했어요.')});
  initDiscovery();
+ suggestions.init();
 }
-for(const d of [dialog,$('#writer')])d.onclick=e=>{
+for(const d of [dialog,$('#writer'),$('#suggestionDialog')])d.onclick=e=>{
  if(e.target!==d)return;
  const r=d.getBoundingClientRect();
- if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){
+  if(d.id==='suggestionDialog')suggestions.close();
+  else d.close();
+ }
 };
 
 
@@ -332,7 +386,10 @@ function showAccount(){
  const profile=$('#profile');
  $('#login').hidden=!!currentUser;
  profile.hidden=!currentUser;
- if(!currentUser)return;
+ if(!currentUser){
+  $('.profile-image',profile).removeAttribute('src');
+  return;
+ }
  const defaultIcon=$('.profile-default',profile);
  const image=$('.profile-image',profile);
  if(currentUser.picture){
@@ -353,6 +410,7 @@ function openAccountDialog(){
   if(currentUser){
    $('.account-avatar',d).innerHTML=currentUser.picture?'<img alt="">':`<span>${icon('profile',28)}</span>`;
    if(currentUser.picture){$('.account-avatar img',d).src=currentUser.picture}
+   suggestions.profile(d);
    $('#accountTitle',d).textContent=currentUser.name||'사용자';
    $('#accountEmail',d).textContent=currentUser.email||'';
   }
@@ -376,8 +434,20 @@ async function start(){
  if(!currentUser)loadGuest();
  showAccount();
  bindNavigation();
- const hash=location.hash.slice(1);
- navigate(hash==='home'||hash===''?'find':hash,false);
+ watchSession();
+ let hash=location.hash.slice(1);
+ let restore=history.state;
+ try{
+  const raw=sessionStorage.getItem('pending-board');
+  sessionStorage.removeItem('pending-board');
+  const pending=JSON.parse(raw);
+  if(currentUser&&!hash&&['suggestions','applied'].includes(pending?.page)){
+   hash=pending.page;
+   restore=pending;
+   history.replaceState(null,'','#'+hash);
+  }
+ }catch{}
+ navigate(hash==='home'||hash===''?'find':hash,false,restore);
  document.querySelector('header').inert=false;
  resumePrompt();
 }

@@ -47,7 +47,9 @@ public class SecurityConfig {
                         .csrfTokenRequestHandler(csrfTokenRequestHandler))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/index.html", "/assets/**", "/data/terms.js",
-                                "/api/v1/categories", "/api/v1/terms").permitAll()
+                                "/api/v1/categories", "/api/v1/terms", "/api/v1/suggestions",
+                                "/api/v1/suggestions/{id:[0-9]+}").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/suggestions/*/views").permitAll()
                         .requestMatchers("/", "/error", "/oauth2/**", "/login/**", "/api/v1/auth/csrf").permitAll()
                         .anyRequest().authenticated())
                 .oauth2Login(oauth -> oauth.successHandler((request, response, authentication) -> {

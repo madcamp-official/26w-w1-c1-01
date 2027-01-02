@@ -21,6 +21,12 @@ async function checkPage(width) {
       await new Promise(resolve => setTimeout(resolve, 20));
     }
     check(find('.grid article'), '용어 목록');
+    const font = '700 16px "Pretendard Variable"';
+    const faces = await page.fonts.load(font,'용어블록');
+    await page.fonts.ready;
+    check(faces.some(face => face.status === 'loaded') && page.fonts.check(font,'용어블록')
+      && app.getComputedStyle(find('h1')).fontFamily.startsWith('"Pretendard Variable"'),
+      '내장 Pretendard 웹폰트 로드와 적용');
     const images = [...page.images].filter(image => image.hasAttribute('src'));
     await Promise.all(images.map(image => image.decode()));
     check(images.length >= 2 && images.every(image => image.naturalWidth > 0), '이미지 로딩');
@@ -157,6 +163,13 @@ async function checkPage(width) {
       check(overlay.hidden, id + ' Esc');
     }
 
+    find('nav [data-page="suggestions"]').click();
+    find('#newSuggestion').click();
+    check(find('#accountDialog').open && find('#googleLogin') && !find('#suggestionDialog').open,
+      '비로그인 건의 시 로그인 안내');
+    find('#accountDialog').close();
+    find('nav [data-page="ui"]').click();
+
     // Exercise the account UI in this isolated iframe without contacting a real account.
     const items = [{termId:'button', promptText:'로그인 버튼'}, {termId:'glass', promptText:'유리 배경'}];
     const entries = Array.from({length:40}, (_,i) => ({id:i+1,title:'프롬프트 '+(i+1)}));
@@ -166,9 +179,9 @@ async function checkPage(width) {
       if (method) requests.push({path, method, body});
       if (path === '/prompts') return entries;
       if (path === '/prompts/40') return {...entries[39],content:'저장한 문장',items};
-      return {'/users/me':{name:'테스트'}, '/bookmarks':[], '/progress':[]}[path];
+      return {'/users/me':{accountId:1,name:'테스트'}, '/bookmarks':[], '/progress':[]}[path];
     };
-    app.sessionStorage.setItem('pending-prompt',JSON.stringify({title:'로그인',content:'직접 작성한 문장',items}));
+    app.sessionStorage.setItem('pending-prompt',JSON.stringify({accountId:null,draft:{title:'로그인',content:'직접 작성한 문장',items}}));
     await app.loadAccount();
     app.resumePrompt();
     check(find('#writer').open && find('#promptName').value === '로그인' && find('#draft').value === '직접 작성한 문장'
@@ -279,16 +292,280 @@ async function checkPage(width) {
     find('#writer .writer-tabs button').click();
     check(find('#promptName').value === '별도 초안' && find('#draft').value === '초안 본문'
       && page.querySelectorAll('#writer .basket button').length === 1, '용어 추가 후에도 별도 초안 유지');
+    find('#writer').close();
+    await checkSuggestions(app,find,check);
+    await checkAccountChange(app,find,check,items);
   } finally {
     frame.remove();
   }
+}
+
+async function checkAccountChange(app,find,check,items) {
+  find('#suggestionDialog').close();
+  app.navigate('ui');
+  let account = {accountId:1,name:'첫 계정'};
+  const updates = [];
+  app.api = async (path,method,body) => {
+    if (method === 'PUT') {
+      if (!account) {
+        await app.checkSession();
+        throw Object.assign(Error('expired'),{status:401});
+      }
+      updates.push({path,body});
+      return;
+    }
+    if (path === '/users/me') {
+      if (!account) throw Object.assign(Error('signed out'),{status:401});
+      return account;
+    }
+    if (path === '/prompts') return [];
+    if (path === '/users/me/suggestion-notifications') return 0;
+    return [];
+  };
+  find('#mine').click();
+  check(find('#draft').value === '초안 본문','첫 계정의 프롬프트 확인');
+  await find('.save-prompt').onclick();
+  account = null;
+  await app.checkSession();
+  check(!find('#writer').open && !find('#draft') && find('#pickedCount').textContent === '0',
+    '다른 탭 로그아웃 시 편집창과 담은 용어 초기화');
+  find('#mine').click();
+  check(!find('#draft') && !find('#promptName'),'로그아웃 후 비로그인 화면에 이전 계정 내용 없음');
+  find('#writer').close();
+  account = {accountId:2,name:'다른 계정'};
+  await app.checkSession();
+  find('#mine').click();
+  check(!find('#draft') && !find('#promptName') && !app.sessionStorage.getItem('pending-prompt'),
+    '계정 전환 시 저장한 프롬프트가 새 계정에 남지 않음');
+  find('#writer').close();
+  app.openWriter(null,null,{id:40,title:'비공개 제목',content:'본문',items});
+  find('.add-terms').click();
+  account = {accountId:3,name:'세 번째 계정'};
+  await app.checkSession();
+  check(find('#termPicker').hidden && !find('#termPicker strong').textContent
+    && find('#pickedCount').textContent === '0','계정 전환 시 용어 추가 중인 제목과 선택 삭제');
+
+  const edit = () => {
+    app.openWriter(null,null,{id:40,title:'저장본',content:'원래 내용',items});
+    find('#promptName').value = '수정 중인 이름';
+    find('#promptName').dispatchEvent(new Event('input'));
+    find('#draft').value = '만료 직전 수정';
+    find('#draft').dispatchEvent(new Event('input'));
+    find('#writer .basket button').click();
+  };
+  edit();
+  account = null;
+  await find('.save-prompt').onclick();
+  check(!find('#writer').open && !find('#draft') && find('#accountDialog').open
+    && find('#accountDialog p').textContent.includes('같은 계정'), '저장 중 인증 만료 안내와 편집 내용 숨김');
+  const pending = app.promptLoginState();
+  check(pending.accountId === 3 && pending.edit.id === 40 && !app.sessionStorage.getItem('pending-prompt'),
+    '재로그인 전에는 저장본 편집 내용을 메모리에만 보관');
+  find('#accountDialog').close();
+  app.sessionStorage.setItem('pending-prompt', JSON.stringify(pending));
+  account = {accountId:3,name:'세 번째 계정'};
+  await app.loadAccount();
+  app.resumePrompt();
+  check(!updates.length && find('#writer').open && find('#promptName').value === '수정 중인 이름'
+    && find('#draft').value === '만료 직전 수정' && app.hasUnsavedPrompt()
+    && !app.sessionStorage.getItem('pending-prompt'), '같은 계정 재로그인 후 일회성 복원과 자동 저장 방지');
+  await find('.save-prompt').onclick();
+  check(updates.length === 1 && updates[0].path === '/prompts/40'
+    && updates[0].body.items.map(item=>item.termId).join() === 'glass', '복원 후 원래 저장본에 변경된 용어 순서 저장');
+
+  edit();
+  find('.add-terms').click();
+  find('#term-button .pick').click();
+  account = null;
+  await app.checkSession();
+  account = {accountId:3,name:'세 번째 계정'};
+  await app.checkSession();
+  check(find('#writer').open && find('#draft').value.startsWith('만료 직전 수정')
+    && find('#writer .basket button:nth-child(2)').textContent.includes('버튼'), '용어 추가 중 세션 만료 후 같은 계정으로 복원');
+  account = null;
+  await app.checkSession();
+  account = {accountId:4,name:'네 번째 계정'};
+  await app.checkSession();
+  check(!find('#writer').open && !find('#draft') && !app.hasUnsavedPrompt()
+    && !app.promptLoginState(), '다른 계정으로 로그인하면 복원 데이터 폐기');
+}
+
+async function checkSuggestions(app,find,check) {
+  const post = {id:1,revision:0,nickname:'<새싹>',kind:'term',title:'버튼',details:'<b>눌러 보기</b>',
+    createdAt:'2027-01-01T12:00:00Z',votes:2,voted:false,mine:false,views:0};
+  const items = [post];
+  let admin = false, query, retryId, finishWrite, ranking;
+  app.api = async (path,method,body) => {
+    if (path === '/users/me/suggestion-notifications') return 0;
+    if (path.startsWith('/suggestions/ranking?')) {
+      ranking = {path,method,body};
+      return {openCount:1,appliedCount:0,pageSize:15,items:[{...post}],nickname:'',canApply:admin};
+    }
+    if (path.startsWith('/suggestions?')) {
+      query = new URLSearchParams(path.split('?')[1]);
+      const applied = items.filter(item => item.termId);
+      const open = items.filter(item => !item.termId);
+      return {openCount:open.length,appliedCount:applied.length,pageSize:15,nickname:'',canApply:admin,
+        items:(query.get('status') === 'applied' ? applied : open).map(item=>({...item}))};
+    }
+    if (path === '/suggestions' && method === 'POST') {
+      if (!retryId) {
+        retryId = body.requestId;
+        items.push({...post,...body,mine:true,id:2,views:0});
+        await new Promise(resolve => {finishWrite = resolve});
+        throw Error('lost response');
+      }
+      check(body.requestId === retryId, '같은 작성 요청 ID로 재시도');
+      return items[1];
+    }
+    if (path === '/suggestions/2/views') return {...items[1],views:++items[1].views};
+    if (path === '/suggestions/2') return {...items[1]};
+    if (path === '/suggestions/2?revision=0' && method === 'PUT') {
+      return Object.assign(items[1],body,{revision:1});
+    }
+    if (path === '/suggestions/2?revision=1' && method === 'DELETE') {
+      items.pop();
+      return;
+    }
+    if (path === '/suggestions/1') return {...post};
+    if (path === '/suggestions/1/views' && method === 'POST') {
+      post.views++;
+      return {...post};
+    }
+    if (path === '/suggestions/1/vote') {
+      post.voted = method === 'PUT';
+      post.votes += post.voted ? 1 : -1;
+      return {...post};
+    }
+    if (path === '/suggestions/1/application?revision=0' && method === 'PUT') {
+      Object.assign(post, {termId:body.termId,termName:'버튼',appliedAt:post.createdAt});
+      return;
+    }
+    if (path === '/terms') return [{id:'button',ko:'버튼',en:'Button',page:'ui',group:0,desc:'클릭',
+      cue:'누르기',request:'버튼',suggestedBy:[post.nickname,post.nickname]}];
+    throw new Error(path);
+  };
+  const click = async selector => {
+    find(selector).click();
+    await new Promise(resolve => setTimeout(resolve,10));
+  };
+  const modal = find('#suggestionDialog');
+  const board = find('#suggestionBoard');
+  await click('nav [data-page="suggestions"]');
+  check(!board.hidden && query.get('sort') === 'votes' && board.scrollWidth <= board.clientWidth
+    && find('.bar').scrollWidth <= find('.bar').clientWidth, '건의함 기본 정렬과 화면 너비');
+  find('#boardSearch input').value = '  버튼  ';
+  await click('#boardSearch button');
+  await click('#mySuggestions');
+  check(query.get('q') === '버튼' && query.get('mine') === 'true','건의 검색과 내 건의 필터');
+  await click('#mySuggestions');
+  find('#boardSearch input').value = '';
+  await click('#boardSearch button');
+  await click('#boardSort [data-sort="views"]');
+  check(query.get('sort') === 'views' && !post.views,'조회순 정렬만으로 조회 수 증가 금지');
+  const row = '.read-suggestion';
+  const close = '#suggestionDialog .writer-top button';
+  const outline = selector => app.getComputedStyle(find(selector)).outlineStyle;
+  find(row).dispatchEvent(new app.PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse'}));
+  await click(row);
+  check(app.document.activeElement === find(close) && outline(close) === 'none','마우스로 연 건의 창 닫기 버튼의 테두리');
+  find(close).dispatchEvent(new app.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  modal.close();
+  // The headless preview's virtual clock can finish before the queued close event.
+  modal.dispatchEvent(new app.Event('close'));
+  check(app.document.activeElement === find(row) && outline(row) === 'none','마우스로 연 건의 닫기 후 포커스 복귀와 테두리');
+  find(row).dispatchEvent(new app.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+  await click(row);
+  check(app.document.activeElement === find(close) && outline(close) === 'solid','키보드로 연 건의 창의 포커스 표시');
+  check(modal.open && post.views === 2 && !find('.suggestion-admin')
+    && find('.suggestion-details').textContent === post.details && !find('.suggestion-details b'),
+    '상세 조회와 일반 사용자 권한, 본문 텍스트 처리');
+  const originalRow = find('#suggestionList li');
+  const originalVote = find('#suggestionList .suggestion-vote');
+  const originalQuery = query;
+  await click('#suggestionDialog .suggestion-vote');
+  check(find('#suggestionList .suggestion-vote').getAttribute('aria-pressed') === 'true'
+    && post.votes === 3 && post.views === 2, '상세 추천과 목록 동기화');
+  modal.close();
+  await click('#suggestionList .suggestion-vote');
+  check(post.votes === 2 && !post.voted,'목록 추천 취소');
+  check(query === originalQuery && originalRow === find('#suggestionList li')
+    && originalVote === find('#suggestionList .suggestion-vote'), '추천과 취소 시 목록과 버튼 위치 고정');
+  await click('#boardSort [data-sort="votes"]');
+  await click('#suggestionList .suggestion-vote');
+  find('#boardSearch input').value = '버튼';
+  await click('#boardSearch button');
+  check(ranking?.method === 'POST' && ranking.body.deferredVotes.join() === '1'
+    && !ranking.path.includes('deferredVotes') && ranking.path.includes('q='), '기존 추천순을 요청 본문으로 유지');
+  await click('#suggestionList .suggestion-vote');
+  find('#boardSearch input').value = '';
+  await click('#boardSearch button');
+  check(!post.voted && query.get('sort') === 'votes' && !query.has('deferredVotes'), '원상 복귀 후 기본 정렬 사용');
+  await click('#newSuggestion');
+  await click('[data-kind="meaning"]');
+  find('#suggestionDialog [name="title"]').value = '  눌렀을 때 반응하는 동작  ';
+  const nickname = find('#suggestionDialog [name="nickname"]');
+  nickname.value = '🍀'.repeat(20);
+  nickname.dispatchEvent(new app.Event('input'));
+  check(nickname.validity.valid && find('.nickname-count').textContent === '20 / 20자','닉네임 이모지 길이');
+  nickname.value = '구름';
+  nickname.dispatchEvent(new app.Event('input'));
+  const originalConfirm = app.confirm;
+  app.confirm = () => false;
+  await click(close);
+  app.confirm = originalConfirm;
+  check(modal.open && find('#suggestionDialog [name="title"]').value.trim(),'창 닫기 취소 시 초안 유지');
+  await click('#suggestionDialog [type="submit"]');
+  check(retryId && find(close).disabled && find('#suggestionDialog textarea').disabled
+    && !modal.dispatchEvent(new app.Event('cancel',{cancelable:true})), '전송 중 변경과 닫기 차단');
+  finishWrite();
+  await new Promise(resolve => setTimeout(resolve,10));
+  check(modal.open && !find(close).disabled && find('.suggestion-error').textContent,'응답 유실 후 재시도 안내');
+  await click('#suggestionDialog [type="submit"]');
+  check(!modal.open && items[1].title === '눌렀을 때 반응하는 동작' && items[1].kind === 'meaning'
+    && items[1].nickname === '구름' && query.get('sort') === 'latest'
+    && find('#suggestionList li:last-child .suggestion-vote').disabled, '의미 건의 작성과 본인 추천 차단');
+  await click('#suggestionList li:last-child .read-suggestion');
+  await click('.edit-suggestion');
+  find('#suggestionDialog [name="title"]').value = '수정된 건의';
+  await click('#suggestionDialog [type="submit"]');
+  check(find('#suggestionDialog strong').textContent === '수정된 건의' && items[1].views === 1,
+    '본인 글 수정과 추가 조회 방지');
+  app.confirm = () => true;
+  await click('.withdraw');
+  app.confirm = originalConfirm;
+  check(!modal.open && items.length === 1,'본인 건의 삭제');
+  admin = true;
+  await click('#boardSort [data-sort="votes"]');
+  await click('.read-suggestion');
+  const blockSearch = find('.suggestion-admin input');
+  blockSearch.value = 'button';
+  blockSearch.dispatchEvent(new app.Event('input'));
+  const select = find('.suggestion-admin select');
+  const apply = find('.suggestion-admin button').getBoundingClientRect();
+  const bounds = select.getBoundingClientRect();
+  check([...select.options].some(o=>o.value==='button') && (bounds.right<=apply.left || bounds.bottom<=apply.top),
+    '개발자 블록 검색 및 반영 버튼 간격');
+  select.value = 'button';
+  await click('.suggestion-admin button');
+  check(!modal.open && query.get('sort') === 'applied' && query.get('status') === 'applied' && find('.term-link')
+    && find('#suggestionList .suggestion-vote').disabled, '반영한 건의 분리와 추천 마감');
+  await click('.read-suggestion');
+  const views = post.views;
+  await click('#suggestionDialog .term-link');
+  check(board.hidden && find('#term-button .term-credit').textContent.includes(post.nickname+' (2명)')
+    && find('#pickedCount').textContent === '1', '연결한 블록으로 이동, 건의자 표시와 프롬프트 유지');
+  app.history.back();
+  for (let i=0;i<50 && !modal.open;i++) await new Promise(resolve=>setTimeout(resolve,10));
+  check(modal.open && !board.hidden && query.get('sort') === 'applied' && post.views === views
+    && find('#suggestionDialog .term-link'), '뒤로 가기에서 상세 복귀와 조회 수 유지');
 }
 
 async function run() {
   const result = document.querySelector('#result');
   try {
     for (const width of [1280, 390]) await checkPage(width);
-    result.textContent = 'PASS 1280px / 390px · 북마크 위치 유지, 편집 닫기·목록 복귀, 용어 추가·취소·수정 저장, 초안 분리·복원, 새로고침 경고, 전체 지우기·목록 스크롤, 검색 및 예시';
+    result.textContent = 'PASS 1280px / 390px · 내장 웹폰트, 계정 전환과 세션 만료 복구, 건의 작성·조회·추천·반영·블록 연결, 북마크 위치 유지, 편집 닫기·목록 복귀, 용어 추가·취소·수정 저장, 초안 분리·복원, 새로고침 경고, 전체 지우기·목록 스크롤, 검색 및 예시';
   } catch (error) {
     result.textContent = 'FAIL ' + error.message;
   }
